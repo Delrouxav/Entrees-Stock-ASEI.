@@ -1,0 +1,26 @@
+ENTRÉES DE STOCK ASEI — V1.0 TEST
+Nouvelle application indépendante. Aucune connexion Supabase et aucun changement aux cinq applications existantes. Les données restent sur le navigateur/appareil. L'original entre stock.xlsx n'est PAS inclus dans les sources : importer votre fichier privé via Choisir le modèle Excel. Ne jamais déposer votre classeur de travail ni un export dans le dépôt GitHub public.
+
+INSTALLATION PWA
+Créer un dépôt GitHub distinct, par exemple Entrees-Stock-ASEI. Dézipper et mettre les fichiers PWA à la racine du dépôt. Activer GitHub Pages depuis la branche main et la racine. Ouvrir la nouvelle adresse HTTPS dans Chrome/Vivaldi, installer l'application sur le bureau. L'identité PWA /asei-apps/entrees-stock est indépendante. Ne pas supprimer les autres applications. Android : utiliser de préférence le scanner natif de l'application Android ; la PWA utilise BarcodeDetector lorsque fourni par le navigateur, sinon douchette USB/Bluetooth ou saisie manuelle.
+
+UTILISATION
+1. Choisir le fichier Excel original entre stock.xlsx. Les trois onglets Entré, produit, Etab et les en-têtes/formules sont vérifiés. Ne pas utiliser un export déjà rempli comme modèle.
+2. Choisir le produit, saisir la quantité (1 à 5000) et le premier ASEI avec ou sans préfixe. Les zéros initiaux sont conservés. Indiquer date entrée (date du jour proposée), établissement, DA, référence commande si utiles. Le type machine vient de produit, et peut être corrigé.
+3. Créer les lignes. Les réceptions successives s'ajoutent à la liste existante. Les doublons ASEI sont refusés.
+4. Scanner les séries, dans l'ordre des lignes incomplètes ; la ligne suivante devient active immédiatement. Saisie clavier ou douchette avec Entrée également. Le scanner continu Android permet jusqu'à 500 lectures par session, avec torche, son, vibration ; les résultats sont intégrés au retour de la session. Les doublons de série sont refusés en ignorant la casse.
+5. Modifier ou effacer une ligne si nécessaire. Les colonnes non renseignées restent vides.
+6. Produits : ajouter, modifier, supprimer (type, référence catalogue, modèle, type machine). Établissements : code, nom, code AD. Les modifications préservent les lignes de matériel déjà créées et sont reprises dans les onglets correspondants à l'export.
+7. Exporter Excel : nouvelle copie datée. Les 18 colonnes A:R de l'onglet Entré, en-têtes, style ligne 2, filtres, volets et autres onglets sont conservés. N=G et O=CONCATENATE(L,M,N) sur chaque ligne, avec valeurs enregistrées pour faciliter la reprise par le Gestionnaire de fichiers ASEI. Le type M/L est celui du produit ou celui saisi, jamais imposé L à tous. Si des séries manquent, confirmation explicite pour un export INCOMPLET.
+8. Conserver une copie du fichier exporté en dehors de l'application avant de vider les lignes. Le travail est enregistré localement (IndexedDB PWA, fichier interne Android), pas synchronisé entre appareils. Pas de chiffrement applicatif spécifique de ce stock ni sauvegarde cloud. Ne pas effacer les données du navigateur sans exporter.
+
+TESTS AVANT VALIDATION
+- Importer le vrai modèle : 22 produits et 64 établissements dans la version fournie.
+- Lot de 3 à partir de ASEI-00099 : ASEI-00099, ASEI-00100, ASEI-00101.
+- Trois séries différentes + essai de doublon et correction d'une ligne, nouvelle réception sans doublon.
+- Android : autoriser caméra, scan continu, torche, son/vibration, annuler et reprendre.
+- PWA : Chrome et Vivaldi installés sur bureau ; douchette/saisie/si disponible caméra.
+- Modifier puis ajouter/supprimer un produit et un établissement. Redémarrer : listes et lignes conservées.
+- Exporter puis ouvrir dans Excel : en-têtes, A:R, date, modèle, série, ASEI ; N et O vraies formules ; listes à jour.
+- Vérifier qu'un export incomplet demande confirmation, que le modèle reste intact, que les applications PWA coexistent.
+Contrôles effectués ici : syntaxe JavaScript, correspondance d'en-têtes et IDs, tests indépendants du moteur XLSX avec le vrai modèle, deux exports réouverts avec vérification des formules, cellules, dates, filtres, listes et 160 lignes. Le navigateur graphique et le SDK Android ne sont pas disponibles ici : essais sur vos appareils requis.
