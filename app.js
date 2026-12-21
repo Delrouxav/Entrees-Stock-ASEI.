@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), E=ASEIEngine, KEY='asei-entrees-stock-v1';
-const native=window.NativeStock;
+const native=window.NativeStock, FOLDER=StockExportFolder;
+let exportHandle=null,folderReady=false, exportFolderInfo={name:'',permission:'absent'};
 let state={template:null,name:'',products:[],sites:[],rows:[]},db,editing,stream,generation=0,nativeBusy=false,busy=false,persistQueue=Promise.resolve();
 const norm=x=>String(x??'').trim().toUpperCase();
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -16,7 +17,7 @@ const options=(node,list,empty,fn)=>{const old=node.value;node.replaceChildren(n
 function rowNode(parent,values,actions){const tr=document.createElement('tr');for(const v of values){const td=document.createElement('td');td.textContent=v??'';tr.append(td)}const td=document.createElement('td');for(const [label,fn,cls] of actions){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls||'';b.onclick=fn;td.append(b)}tr.append(td);parent.append(tr);return tr}
 function modelLabel(p){return [p.model,p.type,p.ref].filter(Boolean).join(' · ')}
 function siteLabel(s){return [s.code,s.name,s.ad].filter(Boolean).join(' · ')}
-function controls(){const ready=!!state.template&&!!db&&!busy&&!nativeBusy;for(const id of ['generate','newProduct','newSite'])$(id).disabled=!ready;for(const id of ['scanCamera','addSerial','serial'])$(id).disabled=!ready||!active();$('clearRows').disabled=!ready||!state.rows.length;$('export').disabled=!ready||!state.rows.length;$('templateFile').disabled=!db||busy||nativeBusy;}
+function controls(){const ready=!!state.template&&!!db&&!busy&&!nativeBusy;for(const id of ['generate','newProduct','newSite'])$(id).disabled=!ready;for(const id of ['scanCamera','addSerial','serial'])$(id).disabled=!ready||!active();$('clearRows').disabled=!ready||!state.rows.length;$('export').disabled=!ready||!state.rows.length||!folderReady;$('templateFile').disabled=!db||busy||nativeBusy;const ok=!!db&&!busy&&!nativeBusy;const supported=!!native?.chooseExportFolder||typeof window.showDirectoryPicker==='function';$('chooseExportFolder').disabled=!ok||!supported;$('authorizeExportFolder').disabled=!ok;$('forgetExportFolder').disabled=!ok;}
 function renderRows(){let q=norm($('search').value),f=$('filter').value,parent=$('rows');parent.replaceChildren();let filtered=state.rows.filter(r=>(!q||[r.asei,r.serial,r.model,r.site].some(v=>norm(v).includes(q)))&&(f==='all'||f==='done'&&norm(r.serial)||f==='pending'&&!norm(r.serial)));for(const r of filtered.slice(0,1000)){let tr=rowNode(parent,[r.asei,r.model,r.serial||'À scanner',r.site,[r.ad,r.machine,r.asei].join('')],[['Modifier',()=>edit('row',r)],['Effacer',()=>remove('row',r),'danger']]);tr.cells[2].className=r.serial?'done':'pending'}if(!filtered.length){let tr=parent.insertRow();let td=tr.insertCell();td.colSpan=6;td.textContent='Aucun matériel à afficher.'}$('rowCount').textContent=filtered.length+' ligne(s) affichable(s)'+(filtered.length>1000?' · Affichage limité à 1 000, utiliser la recherche':'')+' / '+state.rows.length;}
 function renderLists(){for(const [kind,id,search,fields] of [['products','productRows','productSearch',['type','ref','model','machine']],['sites','siteRows','siteSearch',['code','name','ad']]]){const el=$(id),q=norm($(search).value);el.replaceChildren();for(const x of state[kind].filter(x=>fields.some(f=>norm(x[f]).includes(q))))rowNode(el,fields.map(f=>x[f]),[['Modifier',()=>edit(kind,x)],['Supprimer',()=>remove(kind,x),'danger']]);}}
 function updateRange(){try{const a=E.stockIds($('first').value,$('quantity').value);$('range').textContent=a.length+' ligne(s) · '+a[0]+' → '+a.at(-1)}catch{$('range').textContent=''}}
@@ -44,7 +45,58 @@ $('editForm').onsubmit=e=>{e.preventDefault();guard(async()=>{const {kind,id,ite
 function remove(kind,item){guard(async()=>{stop();if(!confirm('Supprimer '+(item.asei||item.model||item.name)+' ? Cette action ne modifie pas les fichiers Excel existants.'))return;let key=kind==='row'?'rows':kind;await commit({...state,[key]:state[key].filter(x=>x.id!==item.id)});message('Suppression enregistrée.')})}
 $('clearRows').onclick=()=>guard(async()=>{stop();if(!confirm('Vider toutes les lignes de matériel ? Les listes et le modèle sont conservés. Exporte d’abord ton travail si nécessaire.'))return;await commit({...state,rows:[]});message('Lignes vidées.')});
 function b64(u){let parts=[];for(let i=0;i<u.length;i+=32768)parts.push(String.fromCharCode(...u.subarray(i,i+32768)));return btoa(parts.join(''))}
-$('export').onclick=()=>guard(async()=>{stop();let complete=!active();if(!complete&&!confirm('Des numéros de série manquent. Exporter quand même un brouillon incomplet ?'))return;let bytes=await E.stockExport(state.template,state.rows,state.products,state.sites,complete),name='Entrees_STOCK_ASEI_'+today()+'_'+new Date().toTimeString().slice(0,8).replaceAll(':','-')+(complete?'':'_INCOMPLET')+'.xlsx',mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';if(window.NativeStock){NativeStock.export(name,mime,b64(bytes));message('Sélectionne le dossier et confirme l’enregistrement Android.')}else{const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([bytes],{type:mime}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);message('Export préparé : '+name+' · '+state.rows.length+' lignes. Vérifie le fichier téléchargé.')}});
-window.nativeStockSaved=(ok,msg)=>message(msg,!ok);
-(async()=>{try{let saved;if(native?.loadState){const raw=native.loadState();if(raw.startsWith('ERREUR:'))throw Error(raw);if(raw){saved=JSON.parse(raw);if(saved.template)saved.template=Uint8Array.from(atob(saved.template),c=>c.charCodeAt(0)).buffer;}db=true;}else{db=await openDB();saved=await readDB();}if(saved?.template)state=saved;$('entryDate').value=today();render()}catch(e){fail(e);controls()}})();
+// Remember the chosen directory without modifying the saved workbook or stock state.
+function renderExportFolder(){
+ const {name,permission}=exportFolderInfo,supported=!!native?.chooseExportFolder||typeof window.showDirectoryPicker==='function';
+ if(!folderReady){$('exportFolderStatus').textContent='Dossier mémorisé inaccessible. Choisis un nouveau dossier ou réinitialise ce réglage.';$('exportFolderStatus').classList.add('warn');$('chooseExportFolder').hidden=!supported;$('authorizeExportFolder').hidden=true;$('forgetExportFolder').hidden=false;controls();return;}
+ $('exportFolderStatus').textContent=name?'Dossier : '+name+' · '+(permission==='granted'?'Autorisé':'Autorisation à renouveler'):supported?(native?'Aucun dossier mémorisé — choix du fichier à chaque export.':'Aucun dossier mémorisé — téléchargement habituel.'):'Choix de dossier indisponible sur ce navigateur — téléchargement habituel.';
+ $('exportFolderStatus').classList.toggle('warn',!!name&&permission!=='granted');
+ $('chooseExportFolder').textContent=name?'Modifier le dossier':'Choisir un dossier';
+ $('chooseExportFolder').hidden=!supported;
+ $('authorizeExportFolder').hidden=!name||permission==='granted';
+ $('forgetExportFolder').hidden=!name;
+ controls();
+}
+async function refreshExportFolder(){
+ if(!folderReady)return;
+ if(native?.exportFolderInfo){exportFolderInfo=JSON.parse(native.exportFolderInfo())}
+ else exportFolderInfo={name:exportHandle?.name||'',permission:await FOLDER.permission(exportHandle)};
+ renderExportFolder();
+}
+$('chooseExportFolder').onclick=()=>{
+ if(!db||busy||nativeBusy)return;
+ stop();
+ if(native?.chooseExportFolder){nativeBusy=true;controls();try{native.chooseExportFolder()}catch(e){nativeBusy=false;controls();fail(e)}return}
+ guard(async()=>{try{
+   const h=await window.showDirectoryPicker({mode:'readwrite',id:'asei-stock-exports'});
+   if(await FOLDER.permission(h)!=='granted')throw Error('Le dossier n’a pas été autorisé en écriture.');
+   await FOLDER.save(db,h);exportHandle=h;folderReady=true;await refreshExportFolder();message('Dossier d’export mémorisé : '+h.name);
+ }catch(e){if(e.name!=='AbortError')throw e}});
+};
+$('authorizeExportFolder').onclick=()=>{
+ if(!db||busy||nativeBusy)return;
+ if(native){$('chooseExportFolder').click();return}
+ guard(async()=>{if(!exportHandle)return;const p=await exportHandle.requestPermission({mode:'readwrite'});await refreshExportFolder();if(p!=='granted')throw Error('Autorisation non accordée. Le dossier reste mémorisé.');message('Dossier réautorisé.');});
+};
+$('forgetExportFolder').onclick=()=>guard(async()=>{
+ if(!confirm('Oublier le dossier d’export ? Aucun fichier ne sera supprimé.'))return;
+ if(native?.forgetExportFolder){const r=native.forgetExportFolder();if(r!=='OK')throw Error(r)}
+ else {await FOLDER.save(db,null);exportHandle=null}
+ folderReady=true;
+ await refreshExportFolder();message('Dossier oublié. Les fichiers précédents restent intacts.');
+});
+window.nativeStockFolderChanged=async(ok,msg)=>{nativeBusy=false;folderReady=true;try{await refreshExportFolder();message(msg,!ok)}catch(e){fail(e)}finally{controls()}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db&&!busy&&!nativeBusy)refreshExportFolder().catch(fail)});
+$('export').onclick=()=>guard(async()=>{
+ if(!folderReady)throw Error('Vérifie d’abord le dossier d’export.');
+ stop();
+ if(native?.exportFolderInfo||exportHandle){await refreshExportFolder();if(exportFolderInfo.name&&exportFolderInfo.permission!=='granted')throw Error('Autorise le dossier mémorisé avant d’exporter, ou oublie-le pour choisir une autre destination.')}
+ let complete=!active();if(!complete&&!confirm('Des numéros de série manquent. Exporter quand même un brouillon incomplet ?'))return;
+ let bytes=await E.stockExport(state.template,state.rows,state.products,state.sites,complete),name='Entrees_STOCK_ASEI_'+today()+'_'+new Date().toTimeString().slice(0,8).replaceAll(':','-')+(complete?'':'_INCOMPLET')+'.xlsx',mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+ if(native){nativeBusy=true;controls();try{native.export(name,mime,b64(bytes));message(exportFolderInfo.name?'Enregistrement dans le dossier : '+exportFolderInfo.name+'…':'Sélectionne le dossier et confirme l’enregistrement Android.')}catch(e){nativeBusy=false;controls();throw e}}
+ else if(exportHandle){const saved=await FOLDER.write(exportHandle,name,bytes);message('Fichier Excel enregistré : '+exportHandle.name+'/'+saved+' · '+state.rows.length+' lignes.')}
+ else{const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([bytes],{type:mime}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);message('Export préparé : '+name+' · '+state.rows.length+' lignes. Vérifie le fichier téléchargé.')}
+});
+window.nativeStockSaved=async(ok,msg)=>{nativeBusy=false;try{await refreshExportFolder();message(msg,!ok)}catch(e){fail(e)}finally{controls()}};
+(async()=>{try{let saved;if(native?.loadState){const raw=native.loadState();if(raw.startsWith('ERREUR:'))throw Error(raw);if(raw){saved=JSON.parse(raw);if(saved.template)saved.template=Uint8Array.from(atob(saved.template),c=>c.charCodeAt(0)).buffer;}db=true;}else{db=await openDB();saved=await readDB();}if(saved?.template)state=saved;$('entryDate').value=today();render();if(!native){try{exportHandle=await FOLDER.load(db);folderReady=true}catch(e){renderExportFolder();message('Dossier mémorisé inaccessible : '+e.message,true);return}}else folderReady=true;await refreshExportFolder()}catch(e){fail(e);controls()}})();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
