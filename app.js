@@ -1,6 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id), E=ASEIEngine, KEY='asei-entrees-stock-v1';
 const native=window.NativeStock, FOLDER=StockExportFolder;
+let preparedShare=null;
+const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 let exportHandle=null,folderReady=false, exportFolderInfo={name:'',permission:'absent'};
 let state={template:null,name:'',products:[],sites:[],rows:[]},db,editing,stream,generation=0,nativeBusy=false,busy=false,persistQueue=Promise.resolve();
 const norm=x=>String(x??'').trim().toUpperCase();
@@ -17,7 +19,7 @@ const options=(node,list,empty,fn)=>{const old=node.value;node.replaceChildren(n
 function rowNode(parent,values,actions){const tr=document.createElement('tr');for(const v of values){const td=document.createElement('td');td.textContent=v??'';tr.append(td)}const td=document.createElement('td');for(const [label,fn,cls] of actions){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls||'';b.onclick=fn;td.append(b)}tr.append(td);parent.append(tr);return tr}
 function modelLabel(p){return [p.model,p.type,p.ref].filter(Boolean).join(' · ')}
 function siteLabel(s){return [s.code,s.name,s.ad].filter(Boolean).join(' · ')}
-function controls(){const ready=!!state.template&&!!db&&!busy&&!nativeBusy;for(const id of ['generate','newProduct','newSite'])$(id).disabled=!ready;for(const id of ['scanCamera','addSerial','serial'])$(id).disabled=!ready||!active();$('clearRows').disabled=!ready||!state.rows.length;$('export').disabled=!ready||!state.rows.length||!folderReady;$('templateFile').disabled=!db||busy||nativeBusy;const ok=!!db&&!busy&&!nativeBusy;const supported=!!native?.chooseExportFolder||typeof window.showDirectoryPicker==='function';$('chooseExportFolder').disabled=!ok||!supported;$('authorizeExportFolder').disabled=!ok;$('forgetExportFolder').disabled=!ok;}
+function controls(){const ready=!!state.template&&!!db&&!busy&&!nativeBusy;for(const id of ['generate','newProduct','newSite'])$(id).disabled=!ready;for(const id of ['scanCamera','addSerial','serial'])$(id).disabled=!ready||!active();$('clearRows').disabled=!ready||!state.rows.length;$('export').disabled=!ready||!state.rows.length||!folderReady;$('templateFile').disabled=!db||busy||nativeBusy;const ok=!!db&&!busy&&!nativeBusy;const supported=!!native?.chooseExportFolder||typeof window.showDirectoryPicker==='function';$('chooseExportFolder').disabled=!ok||!supported;$('authorizeExportFolder').disabled=!ok;$('forgetExportFolder').disabled=!ok;renderShareControls(ready);}
 function renderRows(){let q=norm($('search').value),f=$('filter').value,parent=$('rows');parent.replaceChildren();let filtered=state.rows.filter(r=>(!q||[r.asei,r.serial,r.model,r.site].some(v=>norm(v).includes(q)))&&(f==='all'||f==='done'&&norm(r.serial)||f==='pending'&&!norm(r.serial)));for(const r of filtered.slice(0,1000)){let tr=rowNode(parent,[r.asei,r.model,r.serial||'À scanner',r.site,[r.ad,r.machine,r.asei].join('')],[['Modifier',()=>edit('row',r)],['Effacer',()=>remove('row',r),'danger']]);tr.cells[2].className=r.serial?'done':'pending'}if(!filtered.length){let tr=parent.insertRow();let td=tr.insertCell();td.colSpan=6;td.textContent='Aucun matériel à afficher.'}$('rowCount').textContent=filtered.length+' ligne(s) affichable(s)'+(filtered.length>1000?' · Affichage limité à 1 000, utiliser la recherche':'')+' / '+state.rows.length;}
 function renderLists(){for(const [kind,id,search,fields] of [['products','productRows','productSearch',['type','ref','model','machine']],['sites','siteRows','siteSearch',['code','name','ad']]]){const el=$(id),q=norm($(search).value);el.replaceChildren();for(const x of state[kind].filter(x=>fields.some(f=>norm(x[f]).includes(q))))rowNode(el,fields.map(f=>x[f]),[['Modifier',()=>edit(kind,x)],['Supprimer',()=>remove(kind,x),'danger']]);}}
 function updateRange(){try{const a=E.stockIds($('first').value,$('quantity').value);$('range').textContent=a.length+' ligne(s) · '+a[0]+' → '+a.at(-1)}catch{$('range').textContent=''}}
@@ -87,12 +89,59 @@ $('forgetExportFolder').onclick=()=>guard(async()=>{
 });
 window.nativeStockFolderChanged=async(ok,msg)=>{nativeBusy=false;folderReady=true;try{await refreshExportFolder();message(msg,!ok)}catch(e){fail(e)}finally{controls()}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db&&!busy&&!nativeBusy)refreshExportFolder().catch(fail)});
+// Preparing a share never changes the workbook template, saved rows or export folder.
+function shareAvailable(){
+ return native?typeof native.shareExcel==='function':typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&typeof File==='function';
+}
+function renderShareControls(ready){
+ if(preparedShare&&preparedShare.snapshot!==state)preparedShare=null;
+ const supported=shareAvailable();
+ $('prepareShare').disabled=!ready||!state.rows.length||!supported;
+ $('prepareShare').textContent=native?'Partager Excel vers kDrive…':'Préparer le partage Excel';
+ $('sendShare').hidden=!preparedShare;$('sendShare').disabled=!ready;
+ $('cancelShare').hidden=!preparedShare;$('cancelShare').disabled=busy||nativeBusy;
+ $('shareStatus').textContent=preparedShare?'Fichier prêt : '+preparedShare.file.name+' — ouvre le menu de partage.':supported?'Choisis kDrive dans le menu de partage, puis ton dossier ASEI.':'Partage de fichiers indisponible sur ce navigateur. Utilise Exporter Excel (dossier kDrive sur PC), puis partage le fichier manuellement si nécessaire.';
+}
+async function prepareWorkbook(forShare=false){
+ const complete=!active();
+ if(!complete&&!confirm('Des numéros de série manquent. '+(forShare?'Partager':'Exporter')+' quand même un brouillon incomplet ?'))return null;
+ const bytes=await E.stockExport(state.template,state.rows,state.products,state.sites,complete);
+ const stamp=today()+'_'+new Date().toTimeString().slice(0,8).replaceAll(':','-');
+ const suffix=forShare?'_'+uid().replaceAll('-',''):'';
+ return {bytes,name:'Entrees_STOCK_ASEI_'+stamp+suffix+(complete?'':'_INCOMPLET')+'.xlsx',mime:XLSX_MIME};
+}
+$('prepareShare').onclick=()=>guard(async()=>{
+ if(!shareAvailable())throw Error('Partage direct indisponible. Utilise l’export classique.');
+ stop();preparedShare=null;controls();
+ const pack=await prepareWorkbook(true);if(!pack)return;
+ if(native){
+   nativeBusy=true;controls();
+   try{native.shareExcel(pack.name,b64(pack.bytes));message('Préparation du menu de partage Android…')}
+   catch(e){nativeBusy=false;controls();throw e}
+   return;
+ }
+ const file=new File([pack.bytes],pack.name,{type:pack.mime});
+ if(!navigator.canShare({files:[file]}))throw Error('Ce navigateur ne permet pas de partager ce classeur Excel. Exporte-le puis partage-le depuis ton gestionnaire de fichiers.');
+ preparedShare={file,snapshot:state};controls();message('Fichier prêt. Clique sur Ouvrir le menu de partage.');
+});
+$('cancelShare').onclick=()=>{if(busy||nativeBusy)return;preparedShare=null;controls();message('Préparation annulée. Les saisies sont conservées.')};
+$('sendShare').onclick=()=>guard(async()=>{
+ // Appelé directement par le clic, sans attendre la génération du classeur : activation utilisateur Web Share.
+ if(!preparedShare||preparedShare.snapshot!==state){preparedShare=null;throw Error('Prépare à nouveau le fichier après tes modifications.')}
+ const file=preparedShare.file;
+ try{
+   if(!navigator.canShare({files:[file]}))throw Error('Partage Excel indisponible. Utilise Exporter Excel.');
+   await navigator.share({files:[file]});
+   preparedShare=null;message('Fichier remis au service de partage. Vérifie son enregistrement dans kDrive.');
+ }catch(e){if(e.name==='AbortError'){message('Partage annulé. Le fichier est encore prêt.');return}throw e}
+});
+window.nativeStockShared=(ok,msg)=>{nativeBusy=false;controls();message(msg,!ok)};
 $('export').onclick=()=>guard(async()=>{
  if(!folderReady)throw Error('Vérifie d’abord le dossier d’export.');
  stop();
  if(native?.exportFolderInfo||exportHandle){await refreshExportFolder();if(exportFolderInfo.name&&exportFolderInfo.permission!=='granted')throw Error('Autorise le dossier mémorisé avant d’exporter, ou oublie-le pour choisir une autre destination.')}
- let complete=!active();if(!complete&&!confirm('Des numéros de série manquent. Exporter quand même un brouillon incomplet ?'))return;
- let bytes=await E.stockExport(state.template,state.rows,state.products,state.sites,complete),name='Entrees_STOCK_ASEI_'+today()+'_'+new Date().toTimeString().slice(0,8).replaceAll(':','-')+(complete?'':'_INCOMPLET')+'.xlsx',mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+ const pack=await prepareWorkbook();if(!pack)return;
+ const {bytes,name,mime}=pack;
  if(native){nativeBusy=true;controls();try{native.export(name,mime,b64(bytes));message(exportFolderInfo.name?'Enregistrement dans le dossier : '+exportFolderInfo.name+'…':'Sélectionne le dossier et confirme l’enregistrement Android.')}catch(e){nativeBusy=false;controls();throw e}}
  else if(exportHandle){const saved=await FOLDER.write(exportHandle,name,bytes);message('Fichier Excel enregistré : '+exportHandle.name+'/'+saved+' · '+state.rows.length+' lignes.')}
  else{const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([bytes],{type:mime}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);message('Export préparé : '+name+' · '+state.rows.length+' lignes. Vérifie le fichier téléchargé.')}
