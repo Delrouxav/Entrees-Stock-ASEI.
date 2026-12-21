@@ -1,6 +1,6 @@
-const CACHE='asei-stock-entry-v101-test';
+const CACHE='asei-stock-entry-v101-definitive';
 const CORE=['./','./index.html','./style.css?v=101','./engine.js','./xml-js.min.js','./export-folder.js?v=101','./app.js?v=101','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE.map(p=>new Request(new URL(p,self.registration.scope),{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('asei-stock-entry-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
  const u=new URL(e.request.url),s=new URL(self.registration.scope);
