@@ -1,8 +1,8 @@
-ENTRÉES DE STOCK ASEI — V1.1 TEST
+ENTRÉES DE STOCK ASEI — V1.1 DÉFINITIVE
 Mise à jour de la V1.0.1 DÉFINITIVE : partage volontaire du fichier Excel vers kDrive ou une autre application choisie, dossier d’export mémorisé conservé. Aucune connexion Supabase et aucun changement aux cinq applications existantes. Les données restent sur le navigateur/appareil. L'original entre stock.xlsx n'est PAS inclus dans les sources : importer votre fichier privé via Choisir le modèle Excel. Ne jamais déposer votre classeur de travail ni un export dans le dépôt GitHub public.
 
 INSTALLATION PWA
-Pour mettre à jour : sauvegarder les exports et les sources de la version en cours, dézipper cette archive et remplacer les fichiers à la racine du dépôt GitHub Entrées de stock existant (y compris export-folder.js, nouveau fichier). Publier les changements via GitHub Pages et fermer/réouvrir la PWA installée dans Chrome ou Vivaldi. Vérifier V1.1 TEST. Il n'est pas nécessaire de désinstaller la PWA, de supprimer ses données ni de créer un nouveau dépôt. L'identité PWA /asei-apps/entrees-stock et le stockage de travail sont conservés à la même adresse HTTPS et dans le même profil navigateur. Android : utiliser de préférence le scanner natif ; la PWA utilise BarcodeDetector lorsque fourni par le navigateur, sinon douchette USB/Bluetooth ou saisie manuelle.
+Pour mettre à jour : sauvegarder les exports et les sources de la version en cours, dézipper cette archive et remplacer les fichiers à la racine du dépôt GitHub Entrées de stock existant (y compris export-folder.js, nouveau fichier). Publier les changements via GitHub Pages et fermer/réouvrir la PWA installée dans Chrome ou Vivaldi. Vérifier V1.1 DÉFINITIVE. Il n'est pas nécessaire de désinstaller la PWA, de supprimer ses données ni de créer un nouveau dépôt. L'identité PWA /asei-apps/entrees-stock et le stockage de travail sont conservés à la même adresse HTTPS et dans le même profil navigateur. Android : utiliser de préférence le scanner natif ; la PWA utilise BarcodeDetector lorsque fourni par le navigateur, sinon douchette USB/Bluetooth ou saisie manuelle.
 
 UTILISATION
 1. Choisir le fichier Excel original entre stock.xlsx. Les trois onglets Entré, produit, Etab et les en-têtes/formules sont vérifiés. Ne pas utiliser un export déjà rempli comme modèle.
@@ -31,10 +31,10 @@ TESTS AVANT VALIDATION
 Contrôles effectués ici : syntaxe JavaScript, correspondance d'en-têtes et IDs, tests indépendants du moteur XLSX avec le vrai modèle, deux exports réouverts avec vérification des formules, cellules, dates, filtres, listes et 160 lignes. Dans la V1.0.1 TEST validée : régression du moteur Excel et simulation de la mémorisation, de l’autorisation refusée, de deux écritures et d’une collision de nom, et des erreurs d’écriture. Le SDK Android et un navigateur graphique de test ne sont pas disponibles ici : compilation Android et essais sur vos appareils requis.
 
 
-PARTAGE EXCEL VERS KDRIVE — V1.1 TEST
+PARTAGE EXCEL VERS KDRIVE — V1.1 DÉFINITIVE
 - Installer kDrive sur les appareils Android, être connecté à l’espace autorisé. Le partage utilise le menu système, sans identifiant kDrive enregistré dans Entrées de stock, sans WebDAV, sans connexion directe ni abonnement supplémentaire.
 - Depuis Matériels saisis > Partager le fichier Excel, Android propose « Partager Excel vers kDrive… ». Choisis kDrive dans le menu, puis le dossier ASEI souhaité et confirme dans kDrive. L’application ne peut pas vérifier l’upload ni la synchronisation kDrive. Vérifier la présence du fichier dans kDrive sur les autres appareils.
-- Sur PWA compatible : « Préparer le partage Excel », puis « Ouvrir le menu de partage ». Le second clic est nécessaire pour respecter l’activation utilisateur. Si fichier Excel non pris en charge, utiliser Exporter Excel puis le partager comme d’habitude.
+- Sur PWA compatible : « Préparer le partage Excel », puis « Ouvrir le menu de partage ». Le second clic est nécessaire pour respecter l’activation utilisateur. Si le menu de partage ne s’ouvre pas ou ne prend pas Excel en charge, utiliser Exporter Excel dans le dossier kDrive mémorisé.
 - Sur PC : sélectionner le dossier kDrive synchronisé comme dossier d’export. L’export classique reste disponible même quand le partage n’est pas pris en charge.
 - Chaque partage génère le même classeur Excel que l’export classique, avec un nom daté unique ; un brouillon incomplet demande confirmation. Modifier les saisies après préparation invalide le fichier préparé (PWA).
 - Le partage ne vide pas les lignes ni ne change les paramètres de dossier. Il ne sauvegarde pas automatiquement le fichier dans le dossier mémorisé ; utiliser Exporter Excel pour une copie locale distincte. Android conserve temporairement la copie dans un cache privé et efface les anciennes copies de partage de plus de sept jours lors d’une nouvelle préparation. Aucun accès aux autres dossiers ni permission réseau nouvelle dans cette application.
@@ -42,7 +42,7 @@ PARTAGE EXCEL VERS KDRIVE — V1.1 TEST
 
 TESTS V1.1 SUR APPAREILS
 1. Avant mise à jour : sauvegarder les exports et les sources V1.0.1 DÉFINITIVE. Installer par-dessus avec même paquet/signature sans désinstaller.
-2. Vérifier V1.1 TEST, modèle, matériel, listes et dossier d’export conservés.
+2. Vérifier V1.1 DÉFINITIVE, modèle, matériel, listes et dossier d’export conservés.
 3. Vérifier l’export classique et le scan.
 4. Android : partager un classeur fictif, sélectionner kDrive, choisir dossier ASEI, confirmer. Vérifier le fichier sur PC et tablette, ouvrir dans Excel et comparer cellules/formules.
 5. Annuler le menu de partage ; vérifier que le stock et le dossier restent intacts ; recommencer, vérifier nom de fichier différent.
@@ -51,3 +51,6 @@ TESTS V1.1 SUR APPAREILS
 8. Sur PC : exporter dans le dossier kDrive mémorisé ; vérifier présence sur les deux appareils Android.
 9. Fermer et rouvrir ; vérifier les données et le réglage de dossier conservés.
 Contrôles ici : tests simulés du menu de partage PWA/bridge Android (annulation, geste utilisateur, type de fichier, brouillon, invalidation de la copie, refus navigateur, conservation des saisies), tests de mémorisation et moteur Excel inchangé. Le SDK Android et un navigateur graphique de test ne sont pas disponibles ici ; compilation et essais réels nécessaires.
+
+VALIDATION DU 21/12/2026
+Tests utilisateur confirmés : export direct PC vers kDrive, fichiers visibles et lisibles sur Nothing, partage Android et récupération PC/tablette. Sur PC, le menu de partage ne s’est pas ouvert lors de l’essai : l’export dans le dossier kDrive synchronisé est la méthode retenue. La version définitive conserve le moteur, le partage, les données, le package Android et l’identité PWA. Seules la mention de version, la versionCode Android, le renouvellement du cache PWA et la documentation changent. La compilation de cette archive reste à réaliser sur votre PC.
