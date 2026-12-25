@@ -1,3 +1,11 @@
+ENTRÉES DE STOCK ASEI — V1.2.1 TEST
+- Sorties de stock : le code établissement est affiché en majuscules. Le champ commande est prérempli avec le code établissement suivi de -27- (ex. AF-27-). L'année 27 est proposée selon la demande, le champ reste modifiable, et il faut compléter la référence avant de valider. Si une référence préexistante ou librement modifiée est présente, elle demeure inchangée. Si seul le préfixe automatique a été utilisé, un changement d'établissement met à jour le préfixe sans effacer le suffixe saisi.
+- Message explicite lorsque l'export des lignes Entrée/Sortie est désactivé : ouvrir Entrées et charger le modèle vide « entre stock.xlsx », puis retourner dans Sorties stock. Cela ne remplace ni le classeur général ni les sorties mémorisées. Vérifier également qu'une sortie a été enregistrée et que le dossier d'exports est accessible.
+- Aucun changement du moteur Excel ni des câbles ni du scanner. Identités et données locales inchangées. Android versionCode 7, installer par-dessus avec la même signature. PWA : remplacer les sources dans le dépôt existant et rouvrir jusqu'à V1.2.1 TEST.
+- À tester : choisir un établissement valide (par ex. AF), constater AF-27-, saisir le suffixe, changer d'établissement et vérifier la référence, essayer de valider le préfixe seul (refus), valider une référence complète, puis exporter les deux fichiers. Contrôler que les données et le modèle chargé restent conservés. Les tests Android/PC réels restent à faire.
+
+-- Historique V1.2 TEST --
+
 ENTRÉES DE STOCK ASEI — V1.2 TEST (25/12/2026)
 
 NOUVEAUTÉS

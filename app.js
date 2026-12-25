@@ -148,24 +148,36 @@ $('export').onclick=()=>guard(async()=>{
 });
 window.nativeStockSaved=async(ok,msg)=>{nativeBusy=false;try{await refreshExportFolder();message(msg,!ok)}catch(e){fail(e)}finally{controls()}};
 // V1.2 — sortie de stock, inventaire RJ45 et exports locaux.
-let general=null,foundExit=null,cableDirty=false,cableMailFile=null;
+let general=null,foundExit=null,cableDirty=false,cableMailFile=null,exitAutoPrefix="";
+const exitOrderPrefix=code=>String(code??"").trim().toUpperCase()+"-27-";
 const mailAddress='jacques.mendonca@spie.com';
 const cableSwatches={vert:'#37a25a',jaune:'#eacb24',bleu:'#3980d5',violet:'#8657b5',noir:'#272727',rose:'#ef8daf',rouge:'#d34045',marron:'#875836',orange:'#ea8b34',blanc:'#fff'};
 const stamp=()=>today()+'_'+new Date().toTimeString().slice(0,8).replaceAll(':','-')+'_'+uid().replace(/[^a-zA-Z0-9]/g,'').slice(0,10);
-function resetExit(){foundExit=null;$('exitFound').hidden=true;$('exitForm').hidden=true;$('exitCode').value='';$('exitName').value='';$('exitAd').textContent='';$('exitOrder').value='';$('exitDate').value=today();}
+function resetExit(){foundExit=null;exitAutoPrefix='';$('exitFound').hidden=true;$('exitForm').hidden=true;$('exitCode').value='';$('exitName').value='';$('exitAd').textContent='';$('exitOrder').value='';$('exitOrder').placeholder='Ex. AF-27-1234';$('exitDate').value=today();}
 function renderGeneral(){
  $('generalStatus').textContent=general?state.generalName+' · '+general.name+' · '+general.index.size+' numéros ASEI détectés · Copie locale mémorisée':state.generalRaw?'Classeur local indisponible : recharge le classeur général.':'Aucun classeur général chargé.';
  $('exitSiteCodes').replaceChildren(...(general?.sites||[]).map(s=>{let o=document.createElement('option');o.value=s.code;o.label=s.site;return o}));
  const rows=state.generalExits||[];$('exitCount').textContent=rows.length+' sortie(s) enregistrée(s) ; exporte la copie actualisée dans ton dossier local.';
  $('exitRows').replaceChildren();for(const x of rows){let tr=$('exitRows').insertRow();for(const v of [x.asei,x.site,x.date.split('-').reverse().join('/'),x.order])tr.insertCell().textContent=v;}
 }
-function updateExitSite(){try{const s=E.generalSite(general,$('exitCode').value);$('exitName').value=s.site;$('exitAd').textContent=s.ad?'Code AD : '+s.ad:'Aucun code AD renseigné pour cet établissement.';return s}catch{$('exitName').value='';$('exitAd').textContent='Choisis un code établissement valide dans Etab.';return null}}
+function updateExitSite(){
+ try{
+  const s=E.generalSite(general,$('exitCode').value);
+  $('exitName').value=s.site;$('exitAd').textContent=s.ad?'Code AD : '+s.ad:'Aucun code AD renseigné pour cet établissement.';
+  const prefix=exitOrderPrefix(s.code),field=$('exitOrder'),value=field.value.trim();
+  if(!value){field.value=prefix;exitAutoPrefix=prefix}
+  else if(exitAutoPrefix&&value.startsWith(exitAutoPrefix)){field.value=prefix+value.slice(exitAutoPrefix.length);exitAutoPrefix=prefix}
+  // A pre-existing or manually edited reference remains unchanged.
+  $('exitOrder').placeholder=prefix+'…';return s
+ }catch{$('exitName').value='';$('exitAd').textContent='Choisis un code établissement valide dans Etab.';return null}
+}
 function newControls(){
  const ok=!!db&&!busy&&!nativeBusy;
  for(const id of ['generalFile','saveCables','addColor','addLength','mailCables'])$(id).disabled=!ok;
  $('findExit').disabled=!ok||!general;$('saveExit').disabled=!ok||!foundExit||!!foundExit.outDate;
  $('exportGeneral').disabled=!ok||!folderReady||!general||!state.generalExits?.length;
  $('exportExitLines').disabled=$('exportGeneral').disabled||!state.template;
+ $('exitExportHint').textContent=!state.template?'Pour activer l’export des lignes, charge le modèle vide « entre stock.xlsx » dans l’onglet Entrées.':!state.generalExits?.length?'Enregistre au moins une sortie pour exporter les lignes.':!folderReady?'Vérifie le dossier des exports Excel.':'Modèle chargé : les lignes Entrée / Sortie peuvent être exportées.';
  $('exportCables').disabled=!ok||!folderReady;
 }
 $('generalFile').onchange=()=>{const f=$('generalFile').files[0];$('generalFile').value='';if(!f)return;guard(async()=>{
@@ -183,13 +195,14 @@ $('findExitForm').onsubmit=e=>{e.preventDefault();guard(async()=>{
  if(h.outDate){message('Matériel déjà sorti : aucune nouvelle sortie autorisée.',true);return}
  $('exitForm').hidden=false;$('exitCode').value=h.code;$('exitOrder').value=h.order;updateExitSite();$('exitCode').focus();message('Matériel trouvé. Vérifie les informations de sortie.');
 })};
-$('exitCode').oninput=updateExitSite;
+$('exitCode').oninput=()=>{$('exitCode').value=$('exitCode').value.toUpperCase();updateExitSite()};
 $('exitForm').onsubmit=e=>{e.preventDefault();guard(async()=>{
  if(!foundExit||!general||foundExit.outDate)throw Error('Recherche d’abord un matériel disponible.');
  const h=E.generalFind(general,$('findAsei').value);
  if(h.row!==foundExit.row)throw Error('Relance la recherche du matériel.');
  const s=E.generalSite(general,$('exitCode').value),date=$('exitDate').value,order=$('exitOrder').value.trim();
  if(!date||!order)throw Error('Renseigne la date et la référence de commande.');
+ if(/^[A-Z0-9][A-Z0-9 ._-]*-\d{2}-$/i.test(order)||order===exitOrderPrefix(s.code))throw Error('Complète le numéro de commande après le dernier tiret.');
  if(!confirm('Valider la sortie de '+h.asei+' vers '+s.code+' — '+s.site+' le '+date+' ?\nCommande : '+order+'\nSeule la copie locale sera modifiée.'))return;
  const result=await E.generalExit(state.generalRaw,h.asei,s.code,date,order);
  const g=await E.generalRead(result.bytes);
