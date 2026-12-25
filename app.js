@@ -4,7 +4,7 @@ const native=window.NativeStock, FOLDER=StockExportFolder;
 let preparedShare=null;
 const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 let exportHandle=null,folderReady=false, exportFolderInfo={name:'',permission:'absent'};
-let state={template:null,name:'',products:[],sites:[],rows:[]},db,editing,stream,generation=0,nativeBusy=false,busy=false,persistQueue=Promise.resolve();
+let state={template:null,name:'',products:[],sites:[],rows:[],generalRaw:null,generalName:'',generalExits:[],cables:E.cableDefaults()},db,editing,stream,generation=0,nativeBusy=false,busy=false,persistQueue=Promise.resolve();
 const norm=x=>String(x??'').trim().toUpperCase();
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -12,18 +12,18 @@ const message=(m='',err=false)=>{$('status').textContent=m;$('status').classList
 const fail=e=>{const m=e.message||String(e);message(m,true);if($('editor').open)alert(m)};
 function openDB(){return new Promise((ok,no)=>{const r=indexedDB.open(KEY,1);r.onupgradeneeded=()=>r.result.createObjectStore('work');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 function readDB(){return new Promise((ok,no)=>{const r=db.transaction('work').objectStore('work').get('state');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
-function persist(){const snap={...state,products:state.products.map(x=>({...x})),sites:state.sites.map(x=>({...x})),rows:state.rows.map(x=>({...x}))};if(native?.saveState){const payload=JSON.stringify({...snap,template:snap.template?b64(new Uint8Array(snap.template)):null});const result=native.saveState(payload);if(result!=='OK')return Promise.reject(Error(result));return Promise.resolve()};persistQueue=persistQueue.catch(()=>{}).then(()=>new Promise((ok,no)=>{const t=db.transaction('work','readwrite');t.objectStore('work').put(snap,'state');t.oncomplete=ok;t.onerror=()=>no(t.error);t.onabort=()=>no(t.error||Error('Enregistrement interrompu'));}));return persistQueue}
+function persist(){const snap={...state,products:state.products.map(x=>({...x})),sites:state.sites.map(x=>({...x})),rows:state.rows.map(x=>({...x}))};if(native?.saveState){const payload=JSON.stringify({...snap,template:snap.template?b64(new Uint8Array(snap.template)):null,generalRaw:snap.generalRaw?b64(new Uint8Array(snap.generalRaw)):null});const result=native.saveState(payload);if(result!=='OK')return Promise.reject(Error(result));return Promise.resolve()};persistQueue=persistQueue.catch(()=>{}).then(()=>new Promise((ok,no)=>{const t=db.transaction('work','readwrite');t.objectStore('work').put(snap,'state');t.oncomplete=ok;t.onerror=()=>no(t.error);t.onabort=()=>no(t.error||Error('Enregistrement interrompu'));}));return persistQueue}
 async function commit(next){if(!db)throw Error('Stockage local indisponible : aucune modification enregistrée.');const previous=state;state=next;try{await persist()}catch(e){state=previous;fail(Error('Enregistrement local impossible. '+e.message));render();throw e}render()}
 const active=()=>state.rows.find(r=>!norm(r.serial));
 const options=(node,list,empty,fn)=>{const old=node.value;node.replaceChildren(new Option(empty,''),...list.map(x=>new Option(fn(x),x.id)));if(list.some(v=>v.id===old))node.value=old};
 function rowNode(parent,values,actions){const tr=document.createElement('tr');for(const v of values){const td=document.createElement('td');td.textContent=v??'';tr.append(td)}const td=document.createElement('td');for(const [label,fn,cls] of actions){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls||'';b.onclick=fn;td.append(b)}tr.append(td);parent.append(tr);return tr}
 function modelLabel(p){return [p.model,p.type,p.ref].filter(Boolean).join(' · ')}
 function siteLabel(s){return [s.code,s.name,s.ad].filter(Boolean).join(' · ')}
-function controls(){const ready=!!state.template&&!!db&&!busy&&!nativeBusy;for(const id of ['generate','newProduct','newSite'])$(id).disabled=!ready;for(const id of ['scanCamera','addSerial','serial'])$(id).disabled=!ready||!active();$('clearRows').disabled=!ready||!state.rows.length;$('export').disabled=!ready||!state.rows.length||!folderReady;$('templateFile').disabled=!db||busy||nativeBusy;const ok=!!db&&!busy&&!nativeBusy;const supported=!!native?.chooseExportFolder||typeof window.showDirectoryPicker==='function';$('chooseExportFolder').disabled=!ok||!supported;$('authorizeExportFolder').disabled=!ok;$('forgetExportFolder').disabled=!ok;renderShareControls(ready);}
+function controls(){const ready=!!state.template&&!!db&&!busy&&!nativeBusy;for(const id of ['generate','newProduct','newSite'])$(id).disabled=!ready;for(const id of ['scanCamera','addSerial','serial'])$(id).disabled=!ready||!active();$('clearRows').disabled=!ready||!state.rows.length;$('export').disabled=!ready||!state.rows.length||!folderReady;$('templateFile').disabled=!db||busy||nativeBusy;const ok=!!db&&!busy&&!nativeBusy;const supported=!!native?.chooseExportFolder||typeof window.showDirectoryPicker==='function';$('chooseExportFolder').disabled=!ok||!supported;$('authorizeExportFolder').disabled=!ok;$('forgetExportFolder').disabled=!ok;renderShareControls(ready);newControls();}
 function renderRows(){let q=norm($('search').value),f=$('filter').value,parent=$('rows');parent.replaceChildren();let filtered=state.rows.filter(r=>(!q||[r.asei,r.serial,r.model,r.site].some(v=>norm(v).includes(q)))&&(f==='all'||f==='done'&&norm(r.serial)||f==='pending'&&!norm(r.serial)));for(const r of filtered.slice(0,1000)){let tr=rowNode(parent,[r.asei,r.model,r.serial||'À scanner',r.site,[r.ad,r.machine,r.asei].join('')],[['Modifier',()=>edit('row',r)],['Effacer',()=>remove('row',r),'danger']]);tr.cells[2].className=r.serial?'done':'pending'}if(!filtered.length){let tr=parent.insertRow();let td=tr.insertCell();td.colSpan=6;td.textContent='Aucun matériel à afficher.'}$('rowCount').textContent=filtered.length+' ligne(s) affichable(s)'+(filtered.length>1000?' · Affichage limité à 1 000, utiliser la recherche':'')+' / '+state.rows.length;}
 function renderLists(){for(const [kind,id,search,fields] of [['products','productRows','productSearch',['type','ref','model','machine']],['sites','siteRows','siteSearch',['code','name','ad']]]){const el=$(id),q=norm($(search).value);el.replaceChildren();for(const x of state[kind].filter(x=>fields.some(f=>norm(x[f]).includes(q))))rowNode(el,fields.map(f=>x[f]),[['Modifier',()=>edit(kind,x)],['Supprimer',()=>remove(kind,x),'danger']]);}}
 function updateRange(){try{const a=E.stockIds($('first').value,$('quantity').value);$('range').textContent=a.length+' ligne(s) · '+a[0]+' → '+a.at(-1)}catch{$('range').textContent=''}}
-function render(){ $('templateStatus').textContent=state.template?state.name+' · '+state.products.length+' produits · '+state.sites.length+' établissements':'Aucun classeur chargé. Choisis le fichier Excel « entre stock.xlsx ».';options($('model'),state.products,'Choisir un modèle',modelLabel);options($('site'),state.sites,'Non affecté',siteLabel);const count=state.rows.filter(r=>norm(r.serial)).length,n=active();$('progress').textContent=count+' / '+state.rows.length;$('bar').style.width=(state.rows.length?100*count/state.rows.length:0)+'%';$('next').textContent=n?.asei||(state.rows.length?'Réception complète':'—');$('nextModel').textContent=n?.model||'';renderRows();renderLists();updateRange();controls();}
+function render(){ $('templateStatus').textContent=state.template?state.name+' · '+state.products.length+' produits · '+state.sites.length+' établissements':'Aucun classeur chargé. Choisis le fichier Excel « entre stock.xlsx ».';options($('model'),state.products,'Choisir un modèle',modelLabel);options($('site'),state.sites,'Non affecté',siteLabel);const count=state.rows.filter(r=>norm(r.serial)).length,n=active();$('progress').textContent=count+' / '+state.rows.length;$('bar').style.width=(state.rows.length?100*count/state.rows.length:0)+'%';$('next').textContent=n?.asei||(state.rows.length?'Réception complète':'—');$('nextModel').textContent=n?.model||'';renderRows();renderLists();updateRange();renderGeneral();renderCable();controls();}
 async function guard(fn){if(busy||nativeBusy)return;busy=true;controls();try{await fn()}catch(e){fail(e)}finally{busy=false;controls()}}
 $('templateFile').onchange=()=>{let f=$('templateFile').files[0];if(!f)return;$('templateFile').value='';guard(async()=>{if(state.template&&!confirm('Remplacer le modèle et les listes locales ? Les lignes déjà saisies seront conservées.'))return;if(f.size>20*1024*1024)throw Error('Classeur trop volumineux');const raw=await f.arrayBuffer(),a=await E.stockRead(raw);await commit({...state,template:raw,name:f.name,products:a.productRows,sites:a.siteRows});message('Modèle lu : '+a.productRows.length+' produits et '+a.siteRows.length+' établissements.');})};
 $('model').onchange=()=>{$('machine').value=state.products.find(p=>p.id===$('model').value)?.machine||''};
@@ -38,7 +38,7 @@ $('scanCamera').onclick=async()=>{if(!active()||busy||nativeBusy)return;stop();i
 window.nativeStockCodes=async codes=>{nativeBusy=false;controls();if(Array.isArray(codes)&&codes.length)await guard(()=>fill(codes));else message('Session de scan terminée sans nouveau code.')};
 window.nativeStockError=m=>{nativeBusy=false;controls();message(m,true)};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!nativeBusy)stop()});
-for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{stop();for(const n of document.querySelectorAll('nav button'))n.classList.toggle('selected',n===b);for(const n of document.querySelectorAll('.view'))n.hidden=n.id!==b.dataset.view};
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{stop();for(const n of document.querySelectorAll('nav button'))n.classList.toggle('selected',n===b);for(const n of document.querySelectorAll('.view'))n.hidden=n.id!==b.dataset.view;$('templatePanel').hidden=['cables','outgoing'].includes(b.dataset.view);};
 for(const id of ['search','filter'])$(id).oninput=renderRows;for(const id of ['productSearch','siteSearch'])$(id).oninput=renderLists;
 const fields={products:[['model','Modèle',true],['type','Type'],['ref','Référence catalogue'],['machine','Type machine (M / L / autre)']],sites:[['code','Code établissement',true],['name','Établissement',true],['ad','Code AD machine']],row:[['asei','N° ASEI',true],['serial','N° de série'],['model','Modèle',true],['date','Date entrée',true,'date'],['type','Type matériel'],['ref','Réf. cat.'],['da','DA SPIE'],['control','Contrôle GLP/SCCM'],['code','Code établissement'],['site','Établissement'],['outDate','Date sortie',false,'date'],['ad','Code AD Site'],['machine','Type machine'],['order','Référence commande'],['note','Remarque'],['park','Gestion parc']]};
 function edit(kind,item){if(busy||nativeBusy||!state.template)return;stop();editing={kind,id:item?.id||uid(),item:item||{}};$('editorTitle').textContent=kind==='row'?'Modifier le matériel':kind==='products'?'Produit':'Établissement';$('editorFields').replaceChildren();for(const [key,name,required,type] of fields[kind]){let l=document.createElement('label'),i=document.createElement('input');i.name=key;i.type=type||'text';i.value=item?.[key]||'';i.required=!!required;l.append(document.createTextNode(name),i);$('editorFields').append(l)}$('editor').showModal()}
@@ -147,5 +147,107 @@ $('export').onclick=()=>guard(async()=>{
  else{const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([bytes],{type:mime}));link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);message('Export préparé : '+name+' · '+state.rows.length+' lignes. Vérifie le fichier téléchargé.')}
 });
 window.nativeStockSaved=async(ok,msg)=>{nativeBusy=false;try{await refreshExportFolder();message(msg,!ok)}catch(e){fail(e)}finally{controls()}};
-(async()=>{try{let saved;if(native?.loadState){const raw=native.loadState();if(raw.startsWith('ERREUR:'))throw Error(raw);if(raw){saved=JSON.parse(raw);if(saved.template)saved.template=Uint8Array.from(atob(saved.template),c=>c.charCodeAt(0)).buffer;}db=true;}else{db=await openDB();saved=await readDB();}if(saved?.template)state=saved;$('entryDate').value=today();render();if(!native){try{exportHandle=await FOLDER.load(db);folderReady=true}catch(e){renderExportFolder();message('Dossier mémorisé inaccessible : '+e.message,true);return}}else folderReady=true;await refreshExportFolder()}catch(e){fail(e);controls()}})();
+// V1.2 — sortie de stock, inventaire RJ45 et exports locaux.
+let general=null,foundExit=null,cableDirty=false,cableMailFile=null;
+const mailAddress='jacques.mendonca@spie.com';
+const cableSwatches={vert:'#37a25a',jaune:'#eacb24',bleu:'#3980d5',violet:'#8657b5',noir:'#272727',rose:'#ef8daf',rouge:'#d34045',marron:'#875836',orange:'#ea8b34',blanc:'#fff'};
+const stamp=()=>today()+'_'+new Date().toTimeString().slice(0,8).replaceAll(':','-')+'_'+uid().replace(/[^a-zA-Z0-9]/g,'').slice(0,10);
+function resetExit(){foundExit=null;$('exitFound').hidden=true;$('exitForm').hidden=true;$('exitCode').value='';$('exitName').value='';$('exitAd').textContent='';$('exitOrder').value='';$('exitDate').value=today();}
+function renderGeneral(){
+ $('generalStatus').textContent=general?state.generalName+' · '+general.name+' · '+general.index.size+' numéros ASEI détectés · Copie locale mémorisée':state.generalRaw?'Classeur local indisponible : recharge le classeur général.':'Aucun classeur général chargé.';
+ $('exitSiteCodes').replaceChildren(...(general?.sites||[]).map(s=>{let o=document.createElement('option');o.value=s.code;o.label=s.site;return o}));
+ const rows=state.generalExits||[];$('exitCount').textContent=rows.length+' sortie(s) enregistrée(s) ; exporte la copie actualisée dans ton dossier local.';
+ $('exitRows').replaceChildren();for(const x of rows){let tr=$('exitRows').insertRow();for(const v of [x.asei,x.site,x.date.split('-').reverse().join('/'),x.order])tr.insertCell().textContent=v;}
+}
+function updateExitSite(){try{const s=E.generalSite(general,$('exitCode').value);$('exitName').value=s.site;$('exitAd').textContent=s.ad?'Code AD : '+s.ad:'Aucun code AD renseigné pour cet établissement.';return s}catch{$('exitName').value='';$('exitAd').textContent='Choisis un code établissement valide dans Etab.';return null}}
+function newControls(){
+ const ok=!!db&&!busy&&!nativeBusy;
+ for(const id of ['generalFile','saveCables','addColor','addLength','mailCables'])$(id).disabled=!ok;
+ $('findExit').disabled=!ok||!general;$('saveExit').disabled=!ok||!foundExit||!!foundExit.outDate;
+ $('exportGeneral').disabled=!ok||!folderReady||!general||!state.generalExits?.length;
+ $('exportExitLines').disabled=$('exportGeneral').disabled||!state.template;
+ $('exportCables').disabled=!ok||!folderReady;
+}
+$('generalFile').onchange=()=>{const f=$('generalFile').files[0];$('generalFile').value='';if(!f)return;guard(async()=>{
+ if(state.generalExits?.length&&!confirm('Remplacer le classeur de travail ? Les sorties enregistrées dans la copie locale seront remplacées. Vérifie que tu as exporté le classeur actualisé.'))return;
+ if(f.size>8*1024*1024)throw Error('Classeur général trop volumineux (maximum 8 Mo).');
+ const raw=await f.arrayBuffer(),g=await E.generalRead(raw);await commit({...state,generalRaw:raw,generalName:f.name,generalExits:[]});general=g;resetExit();$('findAsei').value='';renderGeneral();message('Classeur général lu : '+g.index.size+' numéros ASEI détectés.');
+})};
+$('findAsei').oninput=()=>{resetExit();controls()};
+$('findExitForm').onsubmit=e=>{e.preventDefault();guard(async()=>{
+ resetExit();if(!general)throw Error('Choisis le classeur général.');
+ const h=E.generalFind(general,$('findAsei').value);foundExit=h;
+ $('exitIdentity').textContent='ASEI '+h.asei+' · ligne '+h.row;$('exitDetails').textContent=[h.model,h.serial].filter(Boolean).join(' · ');
+ $('exitExisting').textContent='Affectation actuelle : '+[h.code,h.site,h.order].filter(Boolean).join(' · ')+(h.outDate?'\nDéjà sorti le '+E.dateDisplay(general.sheet.val(h.row,11),general.book.date1904):'');
+ $('exitFound').hidden=false;
+ if(h.outDate){message('Matériel déjà sorti : aucune nouvelle sortie autorisée.',true);return}
+ $('exitForm').hidden=false;$('exitCode').value=h.code;$('exitOrder').value=h.order;updateExitSite();$('exitCode').focus();message('Matériel trouvé. Vérifie les informations de sortie.');
+})};
+$('exitCode').oninput=updateExitSite;
+$('exitForm').onsubmit=e=>{e.preventDefault();guard(async()=>{
+ if(!foundExit||!general||foundExit.outDate)throw Error('Recherche d’abord un matériel disponible.');
+ const h=E.generalFind(general,$('findAsei').value);
+ if(h.row!==foundExit.row)throw Error('Relance la recherche du matériel.');
+ const s=E.generalSite(general,$('exitCode').value),date=$('exitDate').value,order=$('exitOrder').value.trim();
+ if(!date||!order)throw Error('Renseigne la date et la référence de commande.');
+ if(!confirm('Valider la sortie de '+h.asei+' vers '+s.code+' — '+s.site+' le '+date+' ?\nCommande : '+order+'\nSeule la copie locale sera modifiée.'))return;
+ const result=await E.generalExit(state.generalRaw,h.asei,s.code,date,order);
+ const g=await E.generalRead(result.bytes);
+ const {bytes,...record}=result;await commit({...state,generalRaw:bytes,generalExits:[...(state.generalExits||[]),record]});general=g;resetExit();$('findAsei').value='';renderGeneral();message('Sortie enregistrée localement. Exporte le classeur général actualisé et les lignes si nécessaire.');
+})};
+async function saveNewFile(name,bytes){
+ if(!folderReady)throw Error('Vérifie d’abord le dossier d’export.');
+ if(native?.exportFolderInfo||exportHandle){await refreshExportFolder();if(exportFolderInfo.name&&exportFolderInfo.permission!=='granted')throw Error('Autorise le dossier mémorisé ou oublie-le avant d’exporter.')}
+ if(native){nativeBusy=true;controls();try{native.export(name,XLSX_MIME,b64(bytes));message('Confirme l’enregistrement Android.')}catch(e){nativeBusy=false;throw e}}
+ else if(exportHandle){const saved=await FOLDER.write(exportHandle,name,bytes);message('Fichier Excel enregistré : '+exportHandle.name+'/'+saved);return saved}
+ else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:XLSX_MIME}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);message('Fichier préparé : '+name+' — vérifie son téléchargement.');return name}
+}
+$('exportGeneral').onclick=()=>guard(async()=>{
+ if(!general||!state.generalExits.length)throw Error('Aucune sortie à exporter.');
+ const base=state.generalName.replace(/\.xlsx$/i,'').replace(/_SORTIES_\d{4}-\d{2}-\d{2}.*/,'').replace(/[<>:"/\\|?*\x00-\x1F]/g,'_').slice(0,90);
+ await saveNewFile(base+'_SORTIES_'+stamp()+'.xlsx',new Uint8Array(state.generalRaw));
+});
+$('exportExitLines').onclick=()=>guard(async()=>{
+ if(!state.template)throw Error('Charge le modèle « entre stock.xlsx » dans Entrées.');
+ const raw=await E.generalLineExport(state.generalRaw,state.template,state.generalExits.map(x=>x.asei));await saveNewFile('Sorties_STOCK_ASEI_'+stamp()+'.xlsx',raw);
+});
+function cableCell(tr,tag,label){const n=document.createElement(tag);n.textContent=label??'';tr.append(n);return n;}
+function renderCable(){
+ if(cableDirty)return;
+ const d=state.cables||E.cableDefaults(),head=$('cableHead'),body=$('cableBody'),foot=$('cableFoot');head.replaceChildren();body.replaceChildren();foot.replaceChildren();
+ let h=head.insertRow();cableCell(h,'th','Couleur');for(const n of d.lengths)cableCell(h,'th',String(n).replace('.',',')+' m');cableCell(h,'th','Total');
+ for(const color of d.colors){
+  const tr=body.insertRow(),td=cableCell(tr,'th',''),swatch=document.createElement('span');swatch.className='cable-color';swatch.style.background=cableSwatches[E.normalize(color)]||'#dce5eb';td.append(swatch,document.createTextNode(color));
+  for(const length of d.lengths){const c=E.cableKey(color,length),inp=document.createElement('input');inp.type='number';inp.min='0';inp.max='999999';inp.step='1';inp.inputMode='numeric';inp.value=String(d.quantities[c]??0);inp.dataset.key=c;inp.setAttribute('aria-label',color+' '+String(length).replace('.',',')+' m');inp.oninput=()=>{cableDirty=true;cableMailFile=null;cableTotals();$('cableChanged').textContent='Quantités modifiées — à enregistrer.'};cableCell(tr,'td','').append(inp)}
+  cableCell(tr,'td','0').className='cable-row-total';
+ }
+ const f=foot.insertRow();cableCell(f,'th','Total');for(let i=0;i<d.lengths.length+1;i++)cableCell(f,'td','0');
+ $('cableChanged').textContent='Quantités enregistrées.';cableTotals();
+}
+function cableTotals(){
+ const d=state.cables||E.cableDefaults(),totals=d.lengths.map(()=>0);let grand=0;
+ for(const tr of $('cableBody').rows){let sum=0;[...tr.querySelectorAll('input')].forEach((input,i)=>{let q=0;try{q=E.cableQuantity(input.value);input.setCustomValidity('')}catch{input.setCustomValidity('Quantité entière positive ou nulle');}sum+=q;totals[i]+=q;});tr.lastElementChild.textContent=String(sum);grand+=sum;}
+ const row=$('cableFoot').rows[0];if(row){totals.forEach((v,i)=>row.cells[i+1].textContent=String(v));row.lastElementChild.textContent=String(grand)}
+ $('cableTotal').textContent=grand+' câble(s)';
+}
+function readCables(){const d=state.cables||E.cableDefaults(),q={};for(const input of $('cableBody').querySelectorAll('input'))q[input.dataset.key]=E.cableQuantity(input.value);return {...d,quantities:q}}
+async function saveCableState(data=readCables()){
+ const prior=cableDirty;cableDirty=false;try{await commit({...state,cables:data})}catch(e){cableDirty=prior;for(const input of $('cableBody').querySelectorAll('input'))if(Object.hasOwn(data.quantities,input.dataset.key))input.value=String(data.quantities[input.dataset.key]);cableTotals();if(prior)$('cableChanged').textContent='Quantités non enregistrées — réessaie.';throw e}cableMailFile=null;
+}
+$('saveCables').onclick=()=>guard(async()=>{await saveCableState();message('Inventaire RJ45 enregistré sur cet appareil.')});
+for(const [form,field,kind] of [['addColorForm','newColor','color'],['addLengthForm','newLength','length']])$(form).onsubmit=e=>{e.preventDefault();guard(async()=>{const data=E.cableAdd(readCables(),kind,$(field).value);await saveCableState(data);$(field).value='';message(kind==='color'?'Couleur ajoutée.':'Longueur ajoutée.');})};
+$('exportCables').onclick=()=>guard(async()=>{await saveCableState();const raw=await E.cableExport(state.cables,today()),name='Cables_RJ45_'+stamp()+'.xlsx';cableMailFile=await saveNewFile(name,raw)||null;});
+$('mailCables').onclick=()=>{
+ if(busy||nativeBusy||!db)return;
+ if(native?.shareCableMail){guard(async()=>{await saveCableState();const raw=await E.cableExport(state.cables,today());nativeBusy=true;controls();try{native.shareCableMail('Cables_RJ45_'+stamp()+'.xlsx',b64(raw));message('Préparation du message Android…')}catch(e){nativeBusy=false;throw e}});return}
+ // Outlook Web receives a draft, not an automatic send or attached local file.
+ if(cableDirty||!cableMailFile){message('Enregistre et exporte l’inventaire Excel actuel avant de préparer le mail.',true);return}
+ const subject='Inventaire câbles RJ45 — '+today().split('-').reverse().join('/');
+ const body='Bonjour Jacques,\n\nVoici l’inventaire des câbles RJ45.\n\nCordialement,\nXavier';
+ const url='https://outlook.office.com/mail/deeplink/compose?to='+encodeURIComponent(mailAddress)+'&subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+ window.open(url,'_blank','noopener,noreferrer');message('Outlook Web : joins le fichier '+cableMailFile+' puis vérifie et envoie le message.');
+};
+window.addEventListener('beforeunload',e=>{if(cableDirty){e.preventDefault();e.returnValue=''}});
+
+(async()=>{try{let saved;if(native?.loadState){const raw=native.loadState();if(raw.startsWith('ERREUR:'))throw Error(raw);if(raw){saved=JSON.parse(raw);if(saved.template)saved.template=Uint8Array.from(atob(saved.template),c=>c.charCodeAt(0)).buffer;if(saved.generalRaw)saved.generalRaw=Uint8Array.from(atob(saved.generalRaw),c=>c.charCodeAt(0)).buffer;}db=true;}else{db=await openDB();saved=await readDB();}if(saved)state={...state,...saved};if(state.generalRaw){try{general=await E.generalRead(state.generalRaw)}catch(e){message('Classeur général local illisible : '+e.message,true)}}$('entryDate').value=today();$('exitDate').value=today();render();if(!native){try{exportHandle=await FOLDER.load(db);folderReady=true}catch(e){renderExportFolder();message('Dossier mémorisé inaccessible : '+e.message,true);return}}else folderReady=true;await refreshExportFolder()}catch(e){fail(e);controls()}})();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

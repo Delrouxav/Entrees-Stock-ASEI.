@@ -289,6 +289,118 @@ async function stockExport(raw,rows,products,sites,complete=true){
  invalidateCalc(b);return b.z.pack();
 }
 
-const api={Zip,Book,defaults,normalize,pairs,colstr,colnum,planImport,execute,crc,stockRead,stockIds,stockValidate,stockExport};
+// V1.2 — sortie de stock : le classeur général est la source de vérité.
+// Les cellules des autres onglets ne sont jamais réécrites.
+const aseiKey=x=>{let s=String(x??'').trim().toUpperCase().replace(/^ASEI[\s-]*/,'').trim();return /^\d+$/.test(s)?s.replace(/^0+(?=\d)/,''):s};
+async function generalRead(raw){
+ const book=await Book.open(raw),find=n=>{const a=book.names().filter(x=>normalize(x)===normalize(n));if(a.length!==1)fail('Onglet '+n+' introuvable ou ambigu');return a[0]};
+ const name=find('Gestion Entrée'),sheet=await book.sheet(name),sitesSheet=await book.sheet(find('Etab'));
+ // Le classeur général a deux lignes d’en-tête, contrairement au modèle Entré.
+ if(!expected(sheet,stockHeaders.map((v,i)=>[i+1,i===0||i===10?'Date':v]))||normHeader(stringValue(sheet.val(2,1)))!=='entree'||normHeader(stringValue(sheet.val(2,11)))!=='sortie')fail('En-têtes A:R de Gestion Entrée différents du classeur général attendu.');
+ if(!expected(sitesSheet,[[1,'Code'],[2,'Etablissement']]))fail('En-têtes de l’onglet Etab non reconnus.');
+ const adCols=sitesSheet.headers().filter(x=>normHeader(x.label)==='codeadmachine');
+ if(adCols.length!==1)fail('Colonne Code AD machine introuvable ou ambiguë dans Etab.');
+ const adCol=colnum(adCols[0].col),sites=[];
+ for(const n of sitesSheet.rows.keys())if(n>1){let code=stringValue(sitesSheet.val(n,1)),site=stringValue(sitesSheet.val(n,2)),ad=stringValue(sitesSheet.val(n,adCol));if(code&&site)sites.push({code,site,ad});}
+ const index=new Map();
+ for(const n of sheet.rows.keys())if(n>=3){const key=aseiKey(stringValue(sheet.val(n,7)));if(key){if(!index.has(key))index.set(key,[]);index.get(key).push(n)}}
+ return {book,name,sheet,sites,index};
+}
+function generalFind(g,asei){
+ const key=aseiKey(asei),match=g.index.get(key)||[];
+ if(!key||!match.length)fail('Numéro ASEI introuvable dans Gestion Entrée.');
+ if(match.length!==1)fail('Numéro ASEI présent plusieurs fois : corrige le doublon dans Excel.');
+ const n=match[0],value=c=>stringValue(g.sheet.val(n,c));
+ return {row:n,asei:value(7),model:value(5),serial:value(6),code:value(9),site:value(10),outDate:value(11),order:value(16)};
+}
+function generalSite(g,code){
+ const a=g.sites.filter(x=>normalize(x.code)===normalize(code));
+ if(a.length!==1)fail(a.length?'Code établissement en double dans Etab.':'Code établissement introuvable dans Etab.');
+ return a[0];
+}
+function dateDisplay(v,date1904){
+ if(!v)return '';
+ if(v.type==='n'&&Number.isFinite(Number(v.value))&&Number(v.value)>0&&Number(v.value)<2958466){
+  const d=new Date(Date.UTC(date1904?1904:1899,date1904?0:11,date1904?1:30)+Number(v.value)*86400000);
+  if(Number.isFinite(d.getTime()))return d.toISOString().slice(0,10).split('-').reverse().join('/');
+ }
+ return stringValue(v);
+}
+async function dateStyle(book,cell){
+ const d=parse(await book.z.text('xl/styles.xml')),r=root(d),xfs=child(r,'cellXfs'),a=attr(cell),base=els(xfs)[Number(a.s||0)];
+ if(!base)fail('Style de date Excel introuvable.');
+ // Retain background/borders/alignment; use built-in date format 14.
+ const next=clone(base);attr(next).numFmtId='14';attr(next).applyNumberFormat='1';
+ let i=els(xfs).findIndex(x=>stable(x)===stable(next));
+ if(i<0){i=els(xfs).length;add(xfs,next);count(xfs);book.z.set('xl/styles.xml',xml(d));}
+ a.s=String(i);
+}
+async function generalExit(raw,asei,code,date,order){
+ const g=await generalRead(raw),hit=generalFind(g,asei),site=generalSite(g,code);
+ if(hit.outDate)fail('Ce matériel possède déjà une date de sortie. Aucune modification.');
+ if(!date||!String(order??'').trim()||String(order).length>250)fail('Renseigne la date de sortie et la référence de commande.');
+ const s=g.sheet,n=hit.row,cell=c=>s.cell(n,c),values={9:strVal(site.code),10:strVal(site.site),11:stockDate(date,g.book.date1904),12:strVal(site.ad),16:strVal(String(order).trim())};
+ for(const [c,val] of Object.entries(values))put(cell(Number(c)),val);
+ await dateStyle(g.book,cell(11));
+ // Formules standard, avec valeurs enregistrées pour les lecteurs sans recalcul.
+ const machine=stringValue(s.val(n,13)),aseiVal=stringValue(s.val(n,7)); 
+ if(machine&&site.ad){const o=cell(15),f=child(o,'f');if(!f||/^CONCATENATE\(/i.test(txt(f)))formula(o,'CONCATENATE(L'+n+',M'+n+',N'+n+')',site.ad+machine+aseiVal);}
+ if(!nonempty(s.val(n,14)))formula(cell(14),'G'+n,aseiVal);
+ s.finalize();g.book.storeSheet(g.name);invalidateCalc(g.book);
+ return {bytes:await g.book.z.pack(),row:n,asei:hit.asei,site:site.site,date,order:String(order).trim()};
+}
+async function generalLineExport(raw,template,keys){
+ const g=await generalRead(raw),t=await stockRead(template),b=t.book,s=await b.sheet(t.entry),style=new Map(s.rows.get(2).cells);
+ if(!keys.length||keys.length>20000)fail('Aucune sortie à exporter.');
+ const unique=new Set();
+ for(let i=0;i<keys.length;i++){
+  const h=generalFind(g,keys[i]),n=h.row,r=i+2;
+  if(unique.has(n)||!h.outDate)fail('Sortie manquante ou en double.');unique.add(n);
+  for(let c=1;c<=18;c++){
+   const cell=s.cell(r,c,style.get(c));if(style.get(c)&&attr(style.get(c)).s!==undefined)attr(cell).s=attr(style.get(c)).s;
+   const val=g.sheet.val(n,c);
+   if(c===14)formula(cell,'G'+r,h.asei);
+   else if(c===15)formula(cell,'CONCATENATE(L'+r+',M'+r+',N'+r+')',[12,13,7].map(k=>stringValue(g.sheet.val(n,k))).join(''));
+   else {
+    let v=val;
+    if((c===1||c===11)&&v?.type==='n'&&b.date1904!==g.book.date1904)v={...v,value:String(Number(v.value)+(g.book.date1904?1462:-1462))};
+    put(cell,v);
+    if((c===1||c===11)&&v?.type==='n')await dateStyle(b,cell);
+   }
+  }
+ }
+ const filter=child(s.node,'autoFilter');if(filter)attr(filter).ref='A1:R'+(keys.length+1);
+ s.finalize();b.storeSheet(t.entry);invalidateCalc(b);return b.z.pack();
+}
+// Inventaire RJ45 autonome. Le fichier ne contient ni données du parc ni listes internes.
+const cableDefaults=()=>({colors:['Vert','Jaune','Bleu','Violet','Noir','Rose','Rouge','Marron','Orange','Blanc'],lengths:[0.5,1,2,3],quantities:{}});
+const cableKey=(color,length)=>JSON.stringify([normalize(color),Number(length)]);
+function cableLength(x){const s=String(x).trim().replace(',','.');if(!/^\d+(?:\.\d{1,3})?$/.test(s))fail('Longueur invalide (en mètres).');const n=Number(s);if(!(n>0&&n<=1000))fail('Longueur comprise entre 0,001 et 1 000 m.');return n}
+function cableQuantity(x){if(String(x).trim()==='')return 0;let n=Number(x);if(!Number.isSafeInteger(n)||n<0||n>999999)fail('Quantité entière entre 0 et 999 999.');return n}
+function cableAdd(data,kind,value){
+ if(kind==='color'){let x=String(value).trim();if(!x||x.length>40||data.colors.length>=100)fail('Couleur invalide ou limite atteinte.');if(data.colors.some(c=>normalize(c)===normalize(x)))fail('Couleur déjà présente.');return {...data,colors:[...data.colors,x]}}
+ if(kind==='length'){let x=cableLength(value);if(data.lengths.includes(x))fail('Longueur déjà présente.');if(data.lengths.length>=50)fail('Limite de longueurs atteinte.');return {...data,lengths:[...data.lengths,x].sort((a,b)=>a-b)}}
+ fail('Liste de câbles inconnue.');
+}
+async function cableExport(data,date){
+ stockDate(date,false);
+ const empty=new Uint8Array(22);v(empty).setUint32(0,0x06054b50,true);const z=new Zip(empty);
+ const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/package/2006/relationships';
+ const decl='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+ z.set('[Content_Types].xml',decl+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+NSC+'"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+ z.set('_rels/.rels',decl+'<Relationships xmlns="'+rel+'"><Relationship Id="rId1" Type="'+NSR+'officeDocument" Target="xl/workbook.xml"/></Relationships>');
+ z.set('xl/workbook.xml',decl+'<workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Câbles RJ45" sheetId="1" r:id="rId1"/></sheets><calcPr fullCalcOnLoad="1"/></workbook>');
+ z.set('xl/_rels/workbook.xml.rels',decl+'<Relationships xmlns="'+rel+'"><Relationship Id="rId1" Type="'+NSR+'worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+NSR+'styles" Target="styles.xml"/></Relationships>');
+ z.set('xl/styles.xml',decl+'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF13666D"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+ const sheet=E('worksheet',{xmlns:ns},[E('sheetViews',{},[E('sheetView',{workbookViewId:'0'},[E('pane',{ySplit:'3',xSplit:'1',topLeftCell:'B4',activePane:'bottomRight',state:'frozen'})])]),E('cols',{},[E('col',{min:'1',max:'1',width:'24',customWidth:'1'}),E('col',{min:'2',max:String(data.lengths.length+2),width:'14',customWidth:'1'})])]),sd=add(sheet,E('sheetData'));
+ const row=(n,vals,style=0)=>{const a=add(sd,E('row',{r:String(n)}));vals.forEach((value,i)=>{const c=add(a,E('c',{r:colstr(i+1)+n,s:String(style)}));put(c,typeof value==='number'?{type:'n',value:String(value)}:strVal(value));});};
+ row(1,['Inventaire des câbles RJ45'],1);row(2,['Date',date.split('-').reverse().join('/')]);row(3,['Couleur',...data.lengths.map(n=>String(n).replace('.',',')+' m'),'Total'],1);
+ const totals=data.lengths.map(()=>0);
+ data.colors.forEach((color,i)=>{const counts=data.lengths.map((n,j)=>{const q=cableQuantity(data.quantities[cableKey(color,n)]??0);totals[j]+=q;return q});row(4+i,[color,...counts,counts.reduce((a,b)=>a+b,0)]);});
+ row(4+data.colors.length,['Total',...totals,totals.reduce((a,b)=>a+b,0)],1);
+ z.set('xl/worksheets/sheet1.xml',decl+xml({elements:[sheet]}));return z.pack();
+}
+
+const api={generalRead,generalFind,generalSite,generalExit,generalLineExport,aseiKey,dateDisplay,cableDefaults,cableKey,cableLength,cableQuantity,cableAdd,cableExport,Zip,Book,defaults,normalize,pairs,colstr,colnum,planImport,execute,crc,stockRead,stockIds,stockValidate,stockExport};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else g.ASEIEngine=api
 })(typeof globalThis!=='undefined'?globalThis:this);

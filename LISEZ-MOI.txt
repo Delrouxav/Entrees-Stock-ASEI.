@@ -1,3 +1,42 @@
+ENTRÉES DE STOCK ASEI — V1.2 TEST (25/12/2026)
+
+NOUVEAUTÉS
+- Entrées, produits, établissements, scanner et export de la V1.1 conservés.
+- Câbles RJ45 : dix couleurs initiales (vert, jaune, bleu, violet, noir, rose, rouge, marron, orange, blanc) et quatre longueurs (0,5 m, 1 m, 2 m, 3 m). Saisir une quantité entière positive ou nulle par case, vérifier les totaux, enregistrer. Ajouter couleur/longueur selon besoin. Les données sont mémorisées localement. Un export enregistre aussi les quantités. Le fichier Cables_RJ45_<date>_<identifiant>.xlsx contient uniquement l'inventaire des câbles.
+- Mail Jacques : jacques.mendonca@spie.com. APK : Préparer le mail ouvre le partage Android avec la pièce jointe et les champs destinataire/objet ; choisir la messagerie et vérifier les champs (certaines applications ignorent le destinataire prérempli). PWA : exporter Excel puis Préparer le mail ouvre Outlook Web avec destinataire et objet ; joindre manuellement le fichier. Aucun envoi automatique ni serveur ajouté.
+- Sorties stock : choisir le vrai classeur général « Gestion Entrée STOCK ASEI_2026 gene.xlsx » ou sa copie la plus récente, même si le nom ou l'année du fichier change. Onglet Gestion Entrée (espaces/accents normalisés), 2 lignes d'en-tête, onglet Etab pour code/nom/code AD. Le classeur doit conserver les colonnes attendues A:R, taille maximale 8 Mo. Pas besoin du modèle Entré pour rechercher/sortir ou exporter le général.
+- Rechercher le numéro ASEI en G (saisie/douchette), avec ou sans préfixe ASEI-, vérifier le modèle, le numéro de série et l'affectation existante. Les doublons et les matériels portant déjà une date de sortie sont bloqués. Sélectionner/saisir le code établissement et contrôler le nom automatiquement proposé, la date et la référence de commande. Confirmer.
+- La copie de travail locale met à jour I (code), J (nom), K (date Excel), L (code AD), P (commande). Si le type machine et le code AD sont présents, le code machine O standard est recalculé ; N est renseigné si vide. Les autres informations d'entrée sont conservées. Aucune date d'entrée manquante n'est inventée.
+- Exporter le classeur général actualisé : nouvelle copie datée, contenant les autres onglets d'origine. Le classeur original n'est JAMAIS écrasé. Après contrôle, conserver cette copie comme référence pour la prochaine session. Les modifications et la liste des sorties sont conservées dans l'app sur cet appareil ; charger un nouveau général remplace cette copie de travail après avertissement.
+- Exporter les lignes Entrée / Sortie : charger au préalable le modèle vide « entre stock.xlsx » dans Entrées. Les lignes sorties dans la session du classeur général sont reprises au format A:R, avec les formules N/O du modèle. Export distinct à conserver ou transmettre selon besoin.
+- Tous les nouveaux exports utilisent le dossier local mémorisé, accessible en bas de chaque onglet. Sinon, sélecteur Android ou téléchargement PWA. Aucun fichier Excel professionnel n'est fourni dans les archives. Ne pas publier les classeurs de données sur GitHub.
+- Pas de synchronisation entre appareils, comme V1.1. Pour passer sur un autre matériel, utiliser la copie actualisée exportée. La base locale n’est pas une sauvegarde externe. Ne pas vider les données du navigateur ni désinstaller l'APK.
+
+INSTALLATION
+PWA : sauvegarder la version V1.1 et les données, puis remplacer les fichiers à la racine du dépôt existant (ne pas créer un autre dépôt). Même adresse et même identité PWA. Fermer puis rouvrir l'application installée ; vérifier V1.2 TEST.
+Android : sauvegarder les exports et les sources V1.1, ouvrir EntreesStockASEI dans Android Studio, synchroniser puis générer l'APK comme d'habitude. Installer par-dessus avec la même signature ; applicationId fr.asei.entreesstock inchangé, versionCode 6. Ne pas désinstaller.
+
+CONTRÔLES RÉALISÉS
+Moteur JS testé sur les vrais modèles fournis, en copies temporaires. Réouverture des fichiers générés : 18 colonnes, date de sortie Excel, formules N/O, correspondance établissement, totaux de câbles, autres lignes et autres onglets conservés. Test de migration et de réouverture des données locales, ajout couleurs/longueurs, export, préparation du partage Android, refus sortie déjà enregistrée, avec simulation du bridge et de l'interface. Aucun vrai mail envoyé. Le navigateur graphique Chromium et le SDK Android ne sont pas opérationnels dans cet environnement : compilation et essais réels nécessaires.
+
+TESTS UTILISATEUR AVANT VALIDATION
+1. V1.2 TEST visible, ancien stock et anciennes listes conservés.
+2. Saisie/scanner/exports des entrées comme avant.
+3. Câbles : dix couleurs, quatre longueurs, inscrire des quantités et vérifier les totaux.
+4. Ajouter Gris et 5 m ; fermer/réouvrir et vérifier inventaire mémorisé.
+5. Exporter le fichier câbles et vérifier les cellules/totaux dans Excel.
+6. Préparer un mail de test : vérifier le destinataire, objet et fichier (ne pas envoyer les données TEST).
+7. Charger une COPIE du classeur général ; rechercher un ASEI disponible, vérifier le modèle et la série.
+8. Saisir un code établissement, contrôler le nom et le code AD, renseigner date et commande, valider.
+9. Exporter la copie générale ; ouvrir Excel, vérifier I/J/K/L/P et les autres onglets ; vérifier original intact.
+10. Exporter les lignes Entrée/Sortie ; ouvrir Excel, vérifier A:R, N/O et données d'entrée.
+11. Essayer de rechercher/sortir à nouveau le même ASEI : blocage ; essayer un code inconnu : refus.
+12. Fermer/réouvrir, vérifier sorties enregistrées, inventaire et dossier local. Tester Chrome/Vivaldi sur PC et l'APK sur Nothing/tablette.
+Conserver la V1.1 DÉFINITIVE jusqu'à validation des tests.
+
+
+--- HISTORIQUE DES VERSIONS PRÉCÉDENTES ---
+
 ENTRÉES DE STOCK ASEI — V1.1 DÉFINITIVE
 Mise à jour de la V1.0.1 DÉFINITIVE : partage volontaire du fichier Excel vers kDrive ou une autre application choisie, dossier d’export mémorisé conservé. Aucune connexion Supabase et aucun changement aux cinq applications existantes. Les données restent sur le navigateur/appareil. L'original entre stock.xlsx n'est PAS inclus dans les sources : importer votre fichier privé via Choisir le modèle Excel. Ne jamais déposer votre classeur de travail ni un export dans le dépôt GitHub public.
 
