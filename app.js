@@ -1,9 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id), E=ASEIEngine, KEY='asei-entrees-stock-v1';
-const native=window.NativeStock, FOLDER=StockExportFolder;
+const native=window.NativeStock, FOLDER=StockExportFolder, GF=StockGeneralFile;
 const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-let exportHandle=null,folderReady=false, exportFolderInfo={name:'',permission:'absent'};
-let state={template:null,name:'',products:[],sites:[],rows:[],generalRaw:null,generalName:'',generalExits:[],generalEntries:[],cables:E.cableDefaults()},db,editing,stream,generation=0,nativeBusy=false,busy=false,persistQueue=Promise.resolve();
+let generalHandle=null, generalFileInfo={name:"",permission:"absent"}, exportHandle=null,folderReady=false, exportFolderInfo={name:'',permission:'absent'};
+let state={template:null,name:'',products:[],sites:[],rows:[],generalRaw:null,generalName:'',generalExits:[],generalEntries:[],generalBaseline:null,generalBound:false,generalDirty:false,lastGeneralBackup:null,cables:E.cableDefaults()},db,editing,stream,generation=0,nativeBusy=false,busy=false,persistQueue=Promise.resolve();
 const norm=x=>String(x??'').trim().toUpperCase();
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -56,7 +56,7 @@ function renderExportFolder(){
  $('chooseExportFolder').hidden=!supported;
  $('authorizeExportFolder').hidden=!name||permission==='granted';
  $('forgetExportFolder').hidden=!name;
- controls();
+ renderGeneralLink();controls();
 }
 async function refreshExportFolder(){
  if(!folderReady)return;
@@ -87,7 +87,7 @@ $('forgetExportFolder').onclick=()=>guard(async()=>{
  await refreshExportFolder();message('Dossier oublié. Les fichiers précédents restent intacts.');
 });
 window.nativeStockFolderChanged=async(ok,msg)=>{nativeBusy=false;folderReady=true;try{await refreshExportFolder();message(msg,!ok)}catch(e){fail(e)}finally{controls()}};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db&&!busy&&!nativeBusy)refreshExportFolder().catch(fail)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db&&!busy&&!nativeBusy)Promise.all([refreshExportFolder(),refreshGeneralFile()]).catch(fail)});
 async function prepareWorkbook(){
  const complete=!active();
  if(!complete&&!confirm('Des numéros de série manquent. Exporter quand même un brouillon incomplet ?'))return null;
@@ -117,9 +117,10 @@ function resetExit(){foundExit=null;exitAutoPrefix='';$('exitFound').hidden=true
 function renderGeneral(){
  $('generalStatus').textContent=general?state.generalName+' · '+general.name+' · '+general.index.size+' numéros ASEI détectés · Copie locale mémorisée':state.generalRaw?'Classeur local indisponible : recharge le classeur général.':'Aucun classeur général chargé.';
  $('exitSiteCodes').replaceChildren(...(general?.sites||[]).map(s=>{let o=document.createElement('option');o.value=s.code;o.label=s.site;return o}));
- const rows=state.generalExits||[];$('exitCount').textContent=rows.length+' sortie(s) enregistrée(s) ; exporte la copie actualisée dans ton dossier local.';
+ const rows=state.generalExits||[];$('exitCount').textContent=rows.length+' sortie(s) enregistrée(s) ; sauvegarde et enregistre le général, ou exporte une copie de secours.';
  $('exitRows').replaceChildren();for(const x of rows){let tr=$('exitRows').insertRow();for(const v of [x.asei,x.site,x.date.split('-').reverse().join('/'),x.order])tr.insertCell().textContent=v;}
  if(!$('tracking').hidden)renderTracking();
+ renderGeneralLink();
 }
 function updateExitSite(){
  try{
@@ -136,6 +137,9 @@ function newControls(){
  const ok=!!db&&!busy&&!nativeBusy;
  for(const id of ['generalFile','saveCables','addColor','addLength','mailCables'])$(id).disabled=!ok;
  $('findExit').disabled=!ok||!general;$('saveExit').disabled=!ok||!foundExit||!!foundExit.outDate;
+ const supported=!!native?.chooseGeneralFile||typeof window.showOpenFilePicker==='function';
+ $('bindGeneral').disabled=!ok||!general||!supported;
+ for(const id of ['saveGeneral','saveGeneralEntries','saveGeneralExits'])$(id).disabled=!ok||!general||!state.generalDirty||!state.generalBound||!folderReady||!exportFolderInfo.name||exportFolderInfo.permission!=='granted'||generalFileInfo.permission!=='granted';
  const completed=state.rows.filter(r=>norm(r.serial)).length,added=state.generalEntries?.length||0,exits=state.generalExits?.length||0;
  $('appendGeneral').disabled=!ok||!general||!completed;
  $('entryGeneralHint').textContent=!general?'Charge le classeur général en haut de la page.':completed+' ligne(s) complétée(s) à vérifier · '+(state.rows.length-completed)+' à scanner · '+added+' entrée(s) ajoutée(s) à cette copie.';
@@ -147,9 +151,9 @@ function newControls(){
  $('exportCables').disabled=!ok||!folderReady;
 }
 $('generalFile').onchange=()=>{const f=$('generalFile').files[0];$('generalFile').value='';if(!f)return;guard(async()=>{
- if((state.generalExits?.length||state.generalEntries?.length)&&!confirm('Remplacer le classeur de travail ? Les entrées et sorties de la copie locale seront remplacées. Vérifie que tu as exporté le classeur actualisé.'))return;
+ if(state.generalDirty&&!confirm('Des modifications du général sont en attente. Enregistre-les ou exporte une copie de secours avant de recharger. Remplacer quand même le classeur de travail ?'))return;
  if(f.size>8*1024*1024)throw Error('Classeur général trop volumineux (maximum 8 Mo).');
- const raw=await f.arrayBuffer(),g=await E.generalRead(raw);await commit({...state,generalRaw:raw,generalName:f.name,generalExits:[],generalEntries:[]});general=g;resetExit();$('findAsei').value='';renderGeneral();message('Classeur général lu : '+g.index.size+' numéros ASEI détectés.');
+ const raw=await f.arrayBuffer(),g=await E.generalRead(raw),baseline=await GF.hash(raw).catch(()=>null);await commit({...state,generalRaw:raw,generalName:f.name,generalExits:[],generalEntries:[],generalBaseline:baseline,generalBound:false,generalDirty:false,lastGeneralBackup:null});general=g;resetExit();$('findAsei').value='';renderGeneral();message('Classeur général lu : '+g.index.size+' numéros ASEI détectés.');
 })};
 $('findAsei').oninput=()=>{resetExit();controls()};
 $('findExitForm').onsubmit=e=>{e.preventDefault();guard(async()=>{
@@ -169,10 +173,10 @@ $('exitForm').onsubmit=e=>{e.preventDefault();guard(async()=>{
  const s=E.generalSite(general,$('exitCode').value),date=$('exitDate').value,order=$('exitOrder').value.trim();
  if(!date||!order)throw Error('Renseigne la date et la référence de commande.');
  if(/^[A-Z0-9][A-Z0-9 ._-]*-\d{2}-$/i.test(order)||order===exitOrderPrefix(s.code))throw Error('Complète le numéro de commande après le dernier tiret.');
- if(!confirm('Valider la sortie de '+h.asei+' vers '+s.code+' — '+s.site+' le '+date+' ?\nCommande : '+order+'\nSeule la copie locale sera modifiée.'))return;
+ if(!confirm('Valider la sortie de '+h.asei+' vers '+s.code+' — '+s.site+' le '+date+' ?\nCommande : '+order+'\nLa modification est d’abord mémorisée dans l’application. Enregistre ensuite dans le général.'))return;
  const result=await E.generalExit(state.generalRaw,h.asei,s.code,date,order);
  const g=await E.generalRead(result.bytes);
- const {bytes,...record}=result;await commit({...state,generalRaw:bytes,generalExits:[...(state.generalExits||[]),record]});general=g;resetExit();$('findAsei').value='';renderGeneral();message('Sortie enregistrée localement. Exporte le classeur général actualisé et les lignes si nécessaire.');
+ const {bytes,...record}=result;await commit({...state,generalRaw:bytes,generalDirty:true,generalExits:[...(state.generalExits||[]),record]});general=g;resetExit();$('findAsei').value='';renderGeneral();message('Sortie enregistrée localement. Enregistre dans le général avec sauvegarde, ou exporte une copie de secours.');
 })};
 async function saveNewFile(name,bytes){
  if(!folderReady)throw Error('Vérifie d’abord le dossier d’export.');
@@ -187,12 +191,12 @@ $('appendGeneral').onclick=()=>guard(async()=>{
  const p=E.generalEntryPlan(general,state.rows);
  if(p.conflicts.length)throw Error('Conflit de stock : '+p.conflicts.slice(0,5).join(' ; ')+'. Aucune ligne ajoutée.');
  if(!p.add.length){message('Aucune nouvelle réception à ajouter. '+p.existing.length+' déjà présente(s), '+p.pending+' à scanner.');return}
- if(!confirm('Ajouter '+p.add.length+' réception(s) au classeur général ?\n'+p.add.slice(0,12).map(x=>x.asei+' · '+x.serial).join('\n')+(p.add.length>12?'\n…':'')+'\n'+p.existing.length+' déjà présente(s) ignorée(s) ; '+p.pending+' incomplète(s) non ajoutée(s).\nSeule la copie locale sera modifiée.'))return;
+ if(!confirm('Ajouter '+p.add.length+' réception(s) au classeur général ?\n'+p.add.slice(0,12).map(x=>x.asei+' · '+x.serial).join('\n')+(p.add.length>12?'\n…':'')+'\n'+p.existing.length+' déjà présente(s) ignorée(s) ; '+p.pending+' incomplète(s) non ajoutée(s).\nLa modification est d’abord mémorisée dans l’application. Enregistre ensuite dans le général.'))return;
  const result=await E.generalAppend(state.generalRaw,state.rows);
  if(result.bytes.byteLength>8*1024*1024)throw Error('Copie générale supérieure à 8 Mo : aucune entrée ajoutée, exporte et traite le classeur sur PC.');
  const g=await E.generalRead(result.bytes);
- await commit({...state,generalRaw:result.bytes,generalEntries:[...(state.generalEntries||[]),...result.records]});
- general=g;resetExit();$('findAsei').value='';renderGeneral();controls();message(result.records.length+' entrée(s) ajoutée(s). '+result.existing+' déjà présente(s) ; '+result.pending+' à scanner. Exporte la copie générale actualisée. Les saisies et l’export classique restent disponibles.');
+ await commit({...state,generalRaw:result.bytes,generalDirty:true,generalEntries:[...(state.generalEntries||[]),...result.records]});
+ general=g;resetExit();$('findAsei').value='';renderGeneral();controls();message(result.records.length+' entrée(s) ajoutée(s). '+result.existing+' déjà présente(s) ; '+result.pending+' à scanner. Enregistre dans le général avec sauvegarde, ou exporte une copie de secours. Les saisies et l’export classique restent disponibles.');
 });
 $('exportGeneral').onclick=$('exportGeneralEntries').onclick=()=>guard(async()=>{
  const n=state.generalEntries?.length||0,m=state.generalExits?.length||0;
@@ -279,5 +283,61 @@ $('materialExport').onclick=()=>guard(async()=>{
  await saveNewFile('Suivi_materiels_'+materialFilter+'_'+stamp()+'.xlsx',await E.materialExport(list,$('materialSort').value||'name'));
 });
 
-(async()=>{try{let saved;if(native?.loadState){const raw=native.loadState();if(raw.startsWith('ERREUR:'))throw Error(raw);if(raw){saved=JSON.parse(raw);if(saved.template)saved.template=Uint8Array.from(atob(saved.template),c=>c.charCodeAt(0)).buffer;if(saved.generalRaw)saved.generalRaw=Uint8Array.from(atob(saved.generalRaw),c=>c.charCodeAt(0)).buffer;}db=true;}else{db=await openDB();saved=await readDB();}if(saved)state={...state,...saved};if(state.generalRaw){try{general=await E.generalRead(state.generalRaw)}catch(e){message('Classeur général local illisible : '+e.message,true)}}$('entryDate').value=today();$('exitDate').value=today();render();if(!native){try{exportHandle=await FOLDER.load(db);folderReady=true}catch(e){renderExportFolder();message('Dossier mémorisé inaccessible : '+e.message,true);return}}else folderReady=true;await refreshExportFolder()}catch(e){fail(e);controls()}})();
+function renderGeneralLink(){
+ const supported=!!native?.chooseGeneralFile||typeof window.showOpenFilePicker==='function';
+ $('generalLinkStatus').textContent=!supported?'Écriture directe indisponible sur ce navigateur : exporte une copie de secours.':(state.generalBound?generalFileInfo.name+' · '+(generalFileInfo.permission==='granted'?'Autorisé en écriture':'À réautoriser'):'Fichier non lié en écriture')+(state.generalDirty?' · Modifications à enregistrer':' · Aucune modification en attente')+(state.generalDirty&&(!exportFolderInfo.name||exportFolderInfo.permission!=='granted')?' · Choisis/autorise le dossier des exports pour la sauvegarde.':'')+(state.lastGeneralBackup?' · Dernière sauvegarde : '+state.lastGeneralBackup:'');
+ $('bindGeneral').textContent=state.generalBound?'Relier / réautoriser le général':'Lier le fichier général en écriture';
+}
+async function refreshGeneralFile(){
+ if(native?.generalFileInfo)generalFileInfo=JSON.parse(native.generalFileInfo());else generalFileInfo={name:generalHandle?.name||'',permission:await (generalHandle?FOLDER.permission(generalHandle):'absent')};
+ renderGeneralLink();controls();
+}
+async function bindingHashes(){const work=await GF.hash(state.generalRaw);return {work,baseline:state.generalBaseline||work}}
+async function setBinding(actual,work){
+ await commit({...state,generalBound:true,generalBaseline:actual,generalDirty:actual!==work});
+ await refreshGeneralFile();
+ message(actual===work?'Classeur lié et à jour.':'Classeur lié. Les modifications locales sont prêtes à enregistrer.');
+}
+let pendingBind=null,pendingSave=null;
+$('bindGeneral').onclick=()=>{
+ if(!db||!general||busy||nativeBusy)return;
+ stop();
+ if(native?.chooseGeneralFile){return guard(async()=>{const {work,baseline}=await bindingHashes();pendingBind={work,baseline};nativeBusy=true;controls();try{native.chooseGeneralFile(state.generalName,baseline,work)}catch(e){pendingBind=null;nativeBusy=false;throw e}})}
+ // Call picker directly from the user gesture, before digesting the workbook.
+ return guard(async()=>{try{
+ const [h]=await window.showOpenFilePicker({id:'asei-general-stock',multiple:false,types:[{description:'Classeur Excel',accept:{[XLSX_MIME]:['.xlsx']}}]});
+ if(h.name!==state.generalName)throw Error('Sélectionne le même fichier : '+state.generalName);
+ if(await h.requestPermission({mode:'readwrite'})!=='granted')throw Error('Autorisation d’écriture refusée.');
+ const {work,baseline}=await bindingHashes(),actual=await GF.hash(await GF.fileBytes(h));
+ if(actual!==baseline&&actual!==work)throw Error('Ce fichier ne correspond pas au classeur chargé. Aucune écriture. Exporte ta copie de secours si nécessaire, puis recharge le général actuel.');
+ await GF.remember(db,h);generalHandle=h;await setBinding(actual,work);
+ }catch(e){if(e.name!=='AbortError')throw e}});
+};
+window.nativeStockGeneralBound=async(ok,msg,hash)=>{
+ const request=pendingBind;pendingBind=null;nativeBusy=false;
+ await guard(async()=>{if(!ok||!request){message(msg,!ok);return}if(hash!==request.work&&hash!==request.baseline)throw Error('Fichier lié non vérifié.');await setBinding(hash,request.work)});
+};
+function backupName(){return 'Sauvegarde_AVANT_'+state.generalName.replace(/\.xlsx$/i,'').replace(/[^a-zA-Z0-9À-ÿ _-]/g,'_').slice(0,70)+'_'+stamp()+'.xlsx'}
+async function confirmGeneralSaved(hash,backup){
+ try{await commit({...state,generalBaseline:hash,generalDirty:false,lastGeneralBackup:backup||state.lastGeneralBackup})}
+ catch(e){throw Error('Fichier général écrit et vérifié, mais mémorisation locale impossible. Recharge le fichier général avant tout nouvel enregistrement. Sauvegarde : '+(backup||'aucune modification'))}
+ message('Classeur général enregistré et vérifié. '+(backup?'Sauvegarde précédente : '+backup:'Fichier déjà à jour.'));
+}
+$('saveGeneral').onclick=$('saveGeneralEntries').onclick=$('saveGeneralExits').onclick=()=>guard(async()=>{
+ if(!state.generalDirty||!state.generalBound||!state.generalBaseline)throw Error('Aucune modification prête ; lie le fichier général.');
+ stop();
+ await refreshExportFolder();await refreshGeneralFile();
+ if(exportFolderInfo.permission!=='granted'||!exportFolderInfo.name)throw Error('Choisis d’abord le dossier local des exports pour la sauvegarde obligatoire.');
+ if(generalFileInfo.permission!=='granted'||generalFileInfo.name!==state.generalName)throw Error('Lie ou réautorise le fichier général.');
+ if(!confirm('Enregistrer les modifications dans '+state.generalName+' ?\nUne sauvegarde datée sera créée et vérifiée dans '+exportFolderInfo.name+' AVANT de modifier le fichier.\nFerme Excel et ne modifie pas le fichier sur un autre appareil pendant cette opération.'))return;
+ const bytes=new Uint8Array(state.generalRaw),expected=state.generalBaseline,work=await GF.hash(bytes),name=backupName();
+ if(native?.saveGeneralFile){pendingSave={work};nativeBusy=true;controls();try{native.saveGeneralFile(state.generalName,expected,name,b64(bytes));message('Sauvegarde puis enregistrement du général en cours…')}catch(e){pendingSave=null;nativeBusy=false;throw e}return}
+ const result=await GF.save(generalHandle,exportHandle,expected,name,bytes,FOLDER);await confirmGeneralSaved(result.hash,result.backup);
+});
+window.nativeStockGeneralSaved=async(ok,msg,hash,backup)=>{
+ const request=pendingSave;pendingSave=null;nativeBusy=false;
+ await guard(async()=>{if(!ok||!request){message(msg,!ok);return}if(hash!==request.work)throw Error('Écriture non confirmée. Vérifie le classeur et la sauvegarde avant de réessayer.');await confirmGeneralSaved(hash,backup)});
+};
+
+(async()=>{try{let saved;if(native?.loadState){const raw=native.loadState();if(raw.startsWith('ERREUR:'))throw Error(raw);if(raw){saved=JSON.parse(raw);if(saved.template)saved.template=Uint8Array.from(atob(saved.template),c=>c.charCodeAt(0)).buffer;if(saved.generalRaw)saved.generalRaw=Uint8Array.from(atob(saved.generalRaw),c=>c.charCodeAt(0)).buffer;}db=true;}else{db=await openDB();saved=await readDB();}if(saved){state={...state,...saved};if(saved.generalRaw&&!Object.hasOwn(saved,'generalDirty'))state.generalDirty=!!(saved.generalEntries?.length||saved.generalExits?.length)}if(state.generalRaw){try{general=await E.generalRead(state.generalRaw)}catch(e){message('Classeur général local illisible : '+e.message,true)}}$('entryDate').value=today();$('exitDate').value=today();render();if(!native){try{exportHandle=await FOLDER.load(db);folderReady=true}catch(e){renderExportFolder();message('Dossier mémorisé inaccessible : '+e.message,true);return}}else folderReady=true;await refreshExportFolder();if(!native){try{generalHandle=await GF.load(db)}catch{generalHandle=null}}await refreshGeneralFile()}catch(e){fail(e);controls()}})();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

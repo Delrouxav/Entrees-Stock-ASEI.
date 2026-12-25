@@ -1,15 +1,15 @@
-ENTRÉES DE STOCK ASEI — V1.3 TEST
+ENTRÉES DE STOCK ASEI — V1.3.1 TEST
 ================================
-Base : V1.2.1 DÉFINITIVE validée. PWA et Android. Données locales uniquement.
+Base : V1.3 TEST. PWA et Android. Données locales uniquement.
 L'identité PWA, le package Android, les listes, le scanner, le dossier d'exports,
 l'inventaire RJ45 et le suivi des sorties sont conservés.
 
 MISE À JOUR
-Sauvegarder les sources V1.2.1 DÉFINITIVE, les fichiers de travail et les exports.
+Sauvegarder les sources V1.3 TEST, les fichiers de travail et les exports.
 PWA : décompresser, remplacer les fichiers à la racine du dépôt GitHub existant,
-publier, fermer/réouvrir jusqu'à V1.3 TEST. Ne pas désinstaller ni effacer les données.
+publier, fermer/réouvrir jusqu'à V1.3.1 TEST. Ne pas désinstaller ni effacer les données.
 APK : ouvrir EntreesStockASEI dans Android Studio, compiler (voir INSTALLATION_ANDROID).
-Installer par-dessus avec la même signature. VersionCode 9 ; package fr.asei.entreesstock.
+Installer par-dessus avec la même signature. VersionCode 10 ; package fr.asei.entreesstock.
 Le correctif Gradle Kotlin BOM 1.9.24 est conservé. Aucune APK compilée fournie.
 
 ENTRÉES ET CLASSEUR GÉNÉRAL
@@ -30,14 +30,39 @@ ENTRÉES ET CLASSEUR GÉNÉRAL
   sur les nouvelles lignes ; le filtre s'étend. Un numéro ASEI purement numérique sans
   zéro initial est numérique dans le général. Les préfixes/zéros significatifs sont conservés.
   Les autres onglets sont inchangés ; aucune ancienne ligne n'est écrasée.
-- « Exporter le classeur général actualisé » : nouvelle copie datée dans le dossier
-  local mémorisé. Le fichier Excel original n'est JAMAIS écrasé. Si l'export est annulé,
-  réexporter : les modifications restent enregistrées dans la copie locale. Vérifier
-  et utiliser la dernière copie actualisée dans les autres applications / appareils.
+- NOUVEAU : « Lier le fichier général en écriture » (après avoir chargé le général).
+  Choisir exactement le même fichier local ; accorder lecture/écriture. La liaison est
+  mémorisée si le système l'autorise. En cas de refus, relier/réautoriser.
+- Choisir le dossier LOCAL des exports. Fermer Excel et arrêter les modifications
+  sur les autres appareils. Cliquer « Enregistrer dans le général » après les ajouts
+  ou sorties. Confirmer : contrôle SHA-256 du fichier lié, création d'un fichier
+  Sauvegarde_AVANT_...xlsx contenant exactement l'ancien général, vérification de
+  la sauvegarde, nouveau contrôle de l'original, écriture sur le même fichier,
+  vérification de la nouvelle version. Pas de nouvelle copie de travail créée.
+  L'historique des entrées/sorties et les lignes saisies restent disponibles.
+- Si l'original a changé entre-temps, aucune écriture. L'application conserve ses
+  modifications locales ; comparer avant de recharger, jamais remplacer à l'aveugle.
+  Si l'écriture n'est pas confirmée, ne pas réessayer automatiquement : vérifier le
+  fichier et restaurer manuellement la sauvegarde si nécessaire.
+- PWA : Chrome/Vivaldi sur PC avec accès fichiers en écriture. Sur un navigateur
+  sans API compatible, « Exporter une copie du général (secours) » reste disponible.
+  Android APK : choisir un fichier du stockage interne/carte SD via le sélecteur
+  système, pas kDrive ; la sauvegarde est obligatoire et vérifiée avant écriture.
+  L'écriture Android SAF n'est pas atomique : une panne pendant l'écriture peut
+  nécessiter une restauration manuelle de la sauvegarde. Aucun retour arrière
+  automatique, pour éviter d'écraser une modification externe.
+- Migration depuis V1.3 : les anciennes modifications locales sont préservées.
+  Si elles n'ont pas de référence de contrôle connue, la liaison n'est permise
+  qu'à un fichier identique à la copie locale. Exporter une copie de secours pour
+  la comparer et la réconcilier si nécessaire, puis charger la dernière version
+  vérifiée du général et relier. Ne jamais écraser une version plus récente.
+- « Exporter une copie du général (secours) » reste un export daté facultatif
+  distinct des sauvegardes AVANT. L'export classique et l'export des sorties
+  restent disponibles.
 - « Exporter Excel » est l'export individuel habituel A:R (y compris modèle et listes).
   L'ajout au général ne vide ni ne modifie les saisies. Un brouillon incomplet demande
   confirmation pour l'export indépendant. Pour corriger une entrée déjà intégrée,
-  traiter la correction dans une copie du général, ne pas réimporter un ancien général.
+  traiter la correction dans le général vérifié après sauvegarde, ne pas réimporter un ancien général.
 - Le bouton de partage kDrive est retiré. Le dossier local d'exports reste mémorisé.
 
 SORTIES DE STOCK
@@ -46,8 +71,8 @@ Rechercher l'ASEI (G) dans le général. Vérifier modèle, série, affectation.
 Préfixe établissement-27- proposé, compléter le suffixe ; référence modifiable.
 Confirmer : I/J/K/L/P modifiées, N/O complétées si nécessaire, autres données conservées.
 K = date de réservation/sortie, selon la règle métier validée. Toute date existante bloque
-une nouvelle sortie. Export général actualisé ou export distinct des lignes Entrée/Sortie
-(nécessite le modèle vide). Entrées et sorties peuvent être regroupées dans une seule copie.
+une nouvelle sortie. Enregistrement avec sauvegarde dans le même général, export facultatif de secours ou
+export distinct des lignes Entrée/Sortie (nécessite le modèle vide).
 
 SUIVI MATÉRIEL
 Onglet alimenté uniquement par Gestion Entrée du même classeur de travail.
@@ -76,24 +101,38 @@ Utiliser un dossier local autorisé. Si le navigateur ne propose pas de dossier 
 utiliser le téléchargement habituel. Android : choisir le dossier via le sélecteur système.
 Aucune synchronisation automatique entre appareils. Ne pas publier de classeurs ou de données
 professionnelles sur GitHub. Conserver des sauvegardes externes et ne pas désinstaller.
-Ne jamais travailler simultanément sur plusieurs copies du général.
+Ne jamais travailler simultanément sur plusieurs copies du général. Le contrôle
+SHA-256 réduit le risque d'écrasement mais ne verrouille pas le fichier contre Excel
+ou un autre programme durant toute l'opération. Fermer Excel et privilégier un seul
+appareil pour toute modification du général.
 
 TESTS À EFFECTUER SUR UNE COPIE
-1. V1.3 TEST visible, ancien stock, listes, câbles et dossier conservés ; plus de bouton kDrive.
+1. V1.3.1 TEST visible, ancien stock, listes, câbles et dossier conservés ; plus de bouton kDrive.
 2. Charger modèle et général, créer un lot fictif de 3 ; scanner 2 séries ; ajouter au général :
-   2 nouvelles lignes, 1 incomplète exclue, aperçu et confirmation. Exporter le général.
-3. Vérifier dernière ligne, A:R, formules N/O, date, filtre étendu et autres onglets intacts.
+   2 nouvelles lignes, 1 incomplète exclue, aperçu et confirmation. Lier le fichier
+   TEST en écriture, choisir le dossier d'exports. Enregistrer dans le général.
+3. Vérifier : même nom et emplacement ; sauvegarde AVANT identique à l'ancien fichier ;
+   dernière ligne, A:R, formules N/O, date, filtre étendu et autres onglets intacts.
 4. Relancer le même ajout : zéro doublon ; compléter la 3e série, ajouter : une ligne.
 5. Conflit ASEI ou série : aucune ligne ajoutée ; annuler une confirmation : aucun changement.
 6. L'export classique fonctionne comme avant. Les nouvelles lignes restent dans les saisies.
 7. Suivi : comparer les 6 compteurs, rechercher une nouvelle réception, déplier les groupes,
    changer le tri ; exporter et vérifier les 3 onglets.
 8. Sortir/réserver un nouveau matériel : suivre la baisse des disponibles et de « sans date K » ;
-   exporter le général et les lignes de sortie ; contrôler les anciennes sorties.
+   enregistrer dans le même général. Vérifier que la deuxième sauvegarde contient les
+   entrées précédentes, et exporter les lignes de sortie ; contrôler les anciennes sorties.
 9. Câbles : saisie, export, préparation du mail (ne pas envoyer les données TEST).
 10. Fermer/réouvrir ; reprendre les mêmes données et le dossier. PC Chrome/Vivaldi et Nothing.
+11. Modifier le fichier TEST dans Excel, fermer Excel ; tenter d'enregistrer un nouvel ajout
+    depuis l'ancienne copie locale : refus attendu, fichier et modifications locales intacts.
+12. Annuler ; oublier le dossier d'export / refuser l'autorisation : bouton indisponible ou
+    refus, aucun fichier original modifié. Réautoriser, vérifier avant de retenter.
+13. Vérifier que la sauvegarde AVANT se rouvre dans Excel et permet une restauration.
+14. Après succès, pas de nouvel enregistrement si aucun changement ; export classique
+    et export facultatif de secours toujours disponibles.
 
 Contrôles ici : tests du moteur sur copies des vrais classeurs (aucun fichier source modifié),
 réouverture Excel, préservation des quatre autres onglets et de toutes les anciennes cellules,
-tests d'interface simulée Android et PWA, migrations, conflits, rapports, annulation et exports. Le SDK Android
+tests d'interface simulée Android et PWA, migrations, conflits, rapports, annulation et exports.
+Le chemin d'écriture SAF réel doit être vérifié sur Nothing avant usage professionnel. Le SDK Android
 et le navigateur graphique de test ne sont pas opérationnels ici. Compiler et tester sur les appareils.
