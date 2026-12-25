@@ -372,6 +372,153 @@ async function generalLineExport(raw,template,keys){
  const filter=child(s.node,'autoFilter');if(filter)attr(filter).ref='A1:R'+(keys.length+1);
  s.finalize();b.storeSheet(t.entry);invalidateCalc(b);return b.z.pack();
 }
+// V1.3: append only completed receptions to the single local working copy.
+const serialKey=x=>String(x??'').trim().toUpperCase();
+function generalEntryPlan(g,rows){
+ if(!g)fail('Choisis le classeur général.');
+ if(!Array.isArray(rows)||!rows.length)return {add:[],existing:[],pending:0,conflicts:[]};
+ stockValidate(rows,false);
+ const serials=new Map(),seen=new Set(),conflicts=[],add=[],existing=[];let pending=0;
+ for(const n of g.sheet.rows.keys())if(n>=3){
+  const k=serialKey(stringValue(g.sheet.val(n,6)));
+  if(k){if(!serials.has(k))serials.set(k,[]);serials.get(k).push(n)}
+ }
+ for(const r of rows){
+  const key=aseiKey(r.asei),sn=serialKey(r.serial);
+  if(!key||seen.has(key)){conflicts.push('ASEI en double ou invalide dans la saisie : '+r.asei);continue}
+  seen.add(key);
+  if(!sn){pending++;continue}
+  const a=g.index.get(key)||[],b=serials.get(sn)||[];
+  if(a.length===1&&b.length===1&&a[0]===b[0]&&normalize(stringValue(g.sheet.val(a[0],5)))===normalize(r.model)){
+   existing.push(r);continue;
+  }
+  if(a.length||b.length){conflicts.push('ASEI '+r.asei+' / série '+r.serial+' : '+(a.length?'ASEI déjà présent (ligne '+a.join(', ')+')':'')+(a.length&&b.length?' ; ':'')+(b.length?'série déjà présente (ligne '+b.join(', ')+')':''));continue}
+  // Validate both dates before any write.
+  stockDate(r.date,g.book.date1904);if(r.outDate)stockDate(r.outDate,g.book.date1904);
+  add.push(r);
+ }
+ return {add,existing,pending,conflicts};
+}
+function stockCellValue(x){
+ const s=String(x??'').trim();
+ // Numeric tags without significant leading zero or precision loss match numeric identifiers in the general workbook.
+ return /^(0|[1-9]\d{0,14})$/.test(s)?{type:'n',value:s}:strVal(s);
+}
+async function generalAppend(raw,rows){
+ const g=await generalRead(raw),p=generalEntryPlan(g,rows);
+ if(p.conflicts.length)fail('Conflit : '+p.conflicts.slice(0,5).join(' ; ')+'. Aucune ligne ajoutée.');
+ if(!p.add.length)return {bytes:raw,records:[],existing:p.existing.length,pending:p.pending};
+ const s=g.sheet,b=g.book;
+ if(els(child(s.node,'tableParts'),'tablePart').length)fail('Tableau Excel structuré : ajout non pris en charge sans risquer sa structure.');
+ // Do not touch any populated row, including formulas, notes or columns outside A:R.
+ let last=2,styleRow=0;
+ for(const [n,row] of s.rows)if(n>=3){
+  if([...row.cells.values()].some(c=>child(c,'f')||child(c,'v')&&txt(child(c,'v'))!==''||child(c,'is')&&txt(child(c,'is'))!==''))last=Math.max(last,n);
+  if(stringValue(s.val(n,7)))styleRow=Math.max(styleRow,n);
+ }
+ const end=last+p.add.length;
+ if(end>1048576)fail('Le classeur général ne dispose pas de suffisamment de lignes.');
+ for(const m of els(child(s.node,'mergeCells'),'mergeCell')){
+  const q=parseMerge(attr(m).ref);
+  if(!q||q[0]<=18&&q[2]>=1&&q[1]<=end&&q[3]>=last+1)fail('Des cellules fusionnées empêchent l’ajout en fin de classeur.');
+ }
+ const styles=s.rows.get(styleRow)?.cells||new Map(),dateStyles=new Map(),records=[];
+ for(let i=0;i<p.add.length;i++){
+  const r=p.add[i],n=last+i+1,tag=stockCellValue(r.asei);
+  const values=[stockDate(r.date,b.date1904),strVal(r.type),strVal(r.da),strVal(r.ref),strVal(r.model),strVal(r.serial),tag,strVal(r.control),strVal(r.code),strVal(r.site),stockDate(r.outDate,b.date1904),strVal(r.ad),strVal(r.machine),null,null,strVal(r.order),strVal(r.note),strVal(r.park)];
+  for(let c=1;c<=18;c++){
+   const cell=s.cell(n,c,styles.get(c));
+   if(c===14){formula(cell,'G'+n,String(r.asei).trim());if(tag.type==='n')delete attr(cell).t}
+   else if(c===15)formula(cell,'CONCATENATE(L'+n+',M'+n+',N'+n+')',[r.ad,r.machine,r.asei].map(x=>String(x??'').trim()).join(''));
+   else put(cell,values[c-1]);
+   if((c===1||c===11)&&values[c-1]){
+    const before=String(attr(cell).s||0);
+    if(dateStyles.has(before))attr(cell).s=dateStyles.get(before);
+    else{await dateStyle(b,cell);dateStyles.set(before,attr(cell).s)}
+   }
+  }
+  records.push({asei:r.asei,serial:r.serial,model:r.model,date:r.date,row:n});
+ }
+ const filter=child(s.node,'autoFilter');
+ if(filter){
+  const ref=attr(filter).ref||'',m=/^(A\d+:R)(\d+)$/i.exec(ref);
+  if(m){
+   const newEnd=Math.max(Number(m[2]),end);attr(filter).ref=m[1]+newEnd;
+   const sid=String(b.names().indexOf(g.name));
+   for(const name of els(child(root(b.wb),'definedNames'),'definedName')){
+    if(attr(name).name==='_xlnm._FilterDatabase'&&attr(name).localSheetId===sid){
+     const t=txt(name),d=/^(.*!\$A\$\d+:\$R\$)(\d+)$/i.exec(t);
+     if(d)name.elements=[T(d[1]+Math.max(Number(d[2]),newEnd))];
+    }
+   }
+  }
+ }
+ s.finalize();b.storeSheet(g.name);invalidateCalc(b);
+ return {bytes:await b.z.pack(),records,existing:p.existing.length,pending:p.pending};
+}
+
+// The follow-up is computed from Gestion Entrée, not from PV history.
+const MATERIAL_FILTERS=[['all','Tous les matériels'],['available','Disponibles en stock'],['noOrder','Sans numéro de commande'],['assignedNoOrder','Affectés sans commande'],['noDelivery','Sans date de livraison'],['noExit','Sans date de sortie']];
+function materialDate(v,date1904){
+ let s=dateDisplay(v,date1904),m=/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s);
+ if(!m){let iso=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);if(iso)m=[s,iso[3],iso[2],iso[1]]}
+ if(!m)return '';
+ // The two-header general workbook uses US-style text dates (as in PV Déploiement).
+ // Native Excel date numbers were already converted to French order by dateDisplay.
+ if(v?.type==='s'&&/^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(s)&&Number(m[1])<=12){m=[m[0],m[2],m[1],m[3]]}
+ const iso=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+ try{stockDate(iso,false);return iso.split('-').reverse().join('/')}catch{return ''}
+}
+function materialItems(g){
+ if(!g)return [];
+ const codes=new Set(g.sites.map(s=>normalize(s.code))),names=new Set(g.sites.map(s=>normalize(s.site)));
+ return [...g.index.values()].map(ns=>{
+  const n=ns[0],val=c=>stringValue(g.sheet.val(n,c)),code=val(9),site=val(10),order=val(16);
+  const delivery=materialDate(g.sheet.val(n,1),g.book.date1904),exitRaw=val(11),exit=materialDate(g.sheet.val(n,11),g.book.date1904);
+  const assigned=codes.has(normalize(code))||names.has(normalize(site)),noOrder=!order,stockMarker=x=>!x||/^stock(?:\s|$)/i.test(normalize(x));
+  const available=ns.length===1&&!assigned&&stockMarker(code)&&stockMarker(site)&&noOrder&&(!exitRaw||exitRaw==='0')&&!!val(6)&&!!val(5);
+  const status=ns.length>1?'Doublon ASEI ('+ns.length+' lignes)':exit?'Réservé / sorti':available?'Disponible':assigned?'Affecté':order?'Commande renseignée':'À vérifier';
+  return {asei:val(7),serial:val(6),model:val(5)||'Modèle non renseigné',type:({wifi:'Borne',moniteur:'Écran',ecran:'Écran',accessoires:'Station d’accueil',accessoire:'Station d’accueil',stationdaccueil:'Station d’accueil'})[normHeader(val(2))]||val(2)||'Non renseigné',code,site,order,delivery,exit,noOrder,assignedNoOrder:assigned&&noOrder,noDelivery:!delivery,noExit:!exit,available,status};
+ });
+}
+function materialFiltered(items,filter='all',query=''){
+ const q=normalize(query);
+ return items.filter(x=>(filter==='all'||x[filter]===true)&&normalize([x.asei,x.serial,x.model,x.order,x.site,x.code,x.type].join(' ')).includes(q));
+}
+function materialGroups(items,sort='name'){
+ const groups=new Map();
+ for(const x of items){const k=normalize(x.type);if(!groups.has(k))groups.set(k,{type:x.type,models:new Map(),count:0});let g=groups.get(k);g.count++;
+  const m=normalize(x.model);if(!g.models.has(m))g.models.set(m,{model:x.model,items:[]});g.models.get(m).items.push(x);
+ }
+ const cmp=(a,b)=>a.localeCompare(b,'fr',{numeric:true});
+ return [...groups.values()].sort((a,b)=>(sort==='qty'?b.count-a.count:0)||cmp(a.type,b.type)).map(g=>({type:g.type,count:g.count,models:[...g.models.values()].sort((a,b)=>(sort==='qty'?b.items.length-a.items.length:0)||cmp(a.model,b.model)).map(m=>({...m,items:m.items.slice().sort((a,b)=>cmp(a.asei,b.asei))}))}));
+}
+async function materialExport(items,sort='name'){
+ const groups=materialGroups(items,sort),sheets=[
+  ['Quantités',[['Type','Quantité'],...groups.map(g=>[g.type,g.count])]],
+  ['Quantités par modèle',[['Catégorie','Modèle','Quantité'],...groups.flatMap(g=>g.models.map(m=>[g.type,m.model,m.items.length]))]],
+  ['Matériels',[['Catégorie','Modèle','ASEI','Série','Commande','Code établissement','Établissement','Livraison','Sortie','Statut'],...groups.flatMap(g=>g.models.flatMap(m=>m.items.map(x=>[g.type,m.model,x.asei,x.serial,x.order,x.code,x.site,x.delivery,x.exit,x.status])))]]];
+ const empty=new Uint8Array(22);v(empty).setUint32(0,0x06054b50,true);const z=new Zip(empty);
+ const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/package/2006/relationships',decl='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+ z.set('[Content_Types].xml',decl+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="'+NSC+'"/>').join('')+'</Types>');
+ z.set('_rels/.rels',decl+'<Relationships xmlns="'+rel+'"><Relationship Id="rId1" Type="'+NSR+'officeDocument" Target="xl/workbook.xml"/></Relationships>');
+ z.set('xl/workbook.xml',decl+xml({elements:[E('workbook',{xmlns:ns,'xmlns:r':NSR.slice(0,-1)},[E('sheets',{},sheets.map(([name],i)=>E('sheet',{name,sheetId:String(i+1),'r:id':'rId'+(i+1)})))])]}));
+ z.set('xl/_rels/workbook.xml.rels',decl+'<Relationships xmlns="'+rel+'">'+sheets.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+NSR+'worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId4" Type="'+NSR+'styles" Target="styles.xml"/></Relationships>');
+ z.set('xl/styles.xml',decl+'<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF13666D"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+ for(let i=0;i<sheets.length;i++){
+  const [,matrix]=sheets[i],width=i===2?[24,36,16,24,24,20,36,16,16,26]:i===1?[28,42,14]:[32,14],last=colstr(matrix[0].length)+matrix.length;
+  const sh=E('worksheet',{xmlns:ns},[E('dimension',{ref:'A1:'+last}),E('sheetViews',{},[E('sheetView',{workbookViewId:'0'},[E('pane',{ySplit:'1',topLeftCell:'A2',activePane:'bottomLeft',state:'frozen'})])]),E('cols',{},width.map((w,j)=>E('col',{min:String(j+1),max:String(j+1),width:String(w),customWidth:'1'})))]);
+  const sd=add(sh,E('sheetData'));
+  matrix.forEach((vals,j)=>{let r=add(sd,E('row',{r:String(j+1)}));vals.forEach((x,k)=>{
+    const date=i===2&&j>0&&(k===7||k===8)&&x,cell=add(r,E('c',{r:colstr(k+1)+(j+1),s:String(j===0?1:date?2:0)}));
+    put(cell,date?stockDate(x.split('/').reverse().join('-'),false):typeof x==='number'?{type:'n',value:String(x)}:strVal(x));
+  })});
+  add(sh,E('autoFilter',{ref:'A1:'+last}));
+  z.set('xl/worksheets/sheet'+(i+1)+'.xml',decl+xml({elements:[sh]}));
+ }
+ return z.pack();
+}
+
 // Inventaire RJ45 autonome. Le fichier ne contient ni données du parc ni listes internes.
 const cableDefaults=()=>({colors:['Vert','Jaune','Bleu','Violet','Noir','Rose','Rouge','Marron','Orange','Blanc'],lengths:[0.5,1,2,3],quantities:{}});
 const cableKey=(color,length)=>JSON.stringify([normalize(color),Number(length)]);
@@ -401,6 +548,6 @@ async function cableExport(data,date){
  z.set('xl/worksheets/sheet1.xml',decl+xml({elements:[sheet]}));return z.pack();
 }
 
-const api={generalRead,generalFind,generalSite,generalExit,generalLineExport,aseiKey,dateDisplay,cableDefaults,cableKey,cableLength,cableQuantity,cableAdd,cableExport,Zip,Book,defaults,normalize,pairs,colstr,colnum,planImport,execute,crc,stockRead,stockIds,stockValidate,stockExport};
+const api={generalEntryPlan,generalAppend,MATERIAL_FILTERS,materialItems,materialFiltered,materialGroups,materialExport,generalRead,generalFind,generalSite,generalExit,generalLineExport,aseiKey,dateDisplay,cableDefaults,cableKey,cableLength,cableQuantity,cableAdd,cableExport,Zip,Book,defaults,normalize,pairs,colstr,colnum,planImport,execute,crc,stockRead,stockIds,stockValidate,stockExport};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else g.ASEIEngine=api
 })(typeof globalThis!=='undefined'?globalThis:this);

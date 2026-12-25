@@ -1,103 +1,99 @@
-ENTRÉES DE STOCK ASEI — V1.2.1 TEST
-- Sorties de stock : le code établissement est affiché en majuscules. Le champ commande est prérempli avec le code établissement suivi de -27- (ex. AF-27-). L'année 27 est proposée selon la demande, le champ reste modifiable, et il faut compléter la référence avant de valider. Si une référence préexistante ou librement modifiée est présente, elle demeure inchangée. Si seul le préfixe automatique a été utilisé, un changement d'établissement met à jour le préfixe sans effacer le suffixe saisi.
-- Message explicite lorsque l'export des lignes Entrée/Sortie est désactivé : ouvrir Entrées et charger le modèle vide « entre stock.xlsx », puis retourner dans Sorties stock. Cela ne remplace ni le classeur général ni les sorties mémorisées. Vérifier également qu'une sortie a été enregistrée et que le dossier d'exports est accessible.
-- Aucun changement du moteur Excel ni des câbles ni du scanner. Identités et données locales inchangées. Android versionCode 7, installer par-dessus avec la même signature. PWA : remplacer les sources dans le dépôt existant et rouvrir jusqu'à V1.2.1 TEST.
-- À tester : choisir un établissement valide (par ex. AF), constater AF-27-, saisir le suffixe, changer d'établissement et vérifier la référence, essayer de valider le préfixe seul (refus), valider une référence complète, puis exporter les deux fichiers. Contrôler que les données et le modèle chargé restent conservés. Les tests Android/PC réels restent à faire.
+ENTRÉES DE STOCK ASEI — V1.3 TEST
+================================
+Base : V1.2.1 DÉFINITIVE validée. PWA et Android. Données locales uniquement.
+L'identité PWA, le package Android, les listes, le scanner, le dossier d'exports,
+l'inventaire RJ45 et le suivi des sorties sont conservés.
 
--- Historique V1.2 TEST --
+MISE À JOUR
+Sauvegarder les sources V1.2.1 DÉFINITIVE, les fichiers de travail et les exports.
+PWA : décompresser, remplacer les fichiers à la racine du dépôt GitHub existant,
+publier, fermer/réouvrir jusqu'à V1.3 TEST. Ne pas désinstaller ni effacer les données.
+APK : ouvrir EntreesStockASEI dans Android Studio, compiler (voir INSTALLATION_ANDROID).
+Installer par-dessus avec la même signature. VersionCode 9 ; package fr.asei.entreesstock.
+Le correctif Gradle Kotlin BOM 1.9.24 est conservé. Aucune APK compilée fournie.
 
-ENTRÉES DE STOCK ASEI — V1.2 TEST (25/12/2026)
+ENTRÉES ET CLASSEUR GÉNÉRAL
+- Choisir une seule fois le classeur général « Gestion Entrée STOCK ASEI_2026 gene.xlsx »
+  (ou la copie la plus récente). Le même classeur est mémorisé pour Entrées,
+  Sorties stock et Suivi matériel. Le nom/année peut changer. Le fichier doit avoir
+  Gestion Entrée (espaces/accents tolérés) et Etab, A:R, deux lignes d'en-tête (max. 8 Mo).
+- Le modèle vide « entre stock.xlsx » reste nécessaire pour la saisie et l'export classique.
+  Choisir modèle, quantité, premier ASEI, date ; compléter les séries avec la caméra,
+  douchette ou saisie manuelle. Les listes produits/établissements restent modifiables.
+- « Ajouter les lignes au général » : vérifier l'aperçu et confirmer. Ajoute les
+  réceptions complétées à la suite des lignes existantes de Gestion Entrée. Les lignes
+  non scannées sont exclues (nombre indiqué). Les numéros ASEI sont comparés avec ou sans
+  préfixe ASEI-, sans zéros initiaux ; les séries sans distinction de casse.
+  Les mêmes ASEI/série/modèle déjà présents sont ignorés (aucune ligne remplacée).
+  Un doublon contradictoire ou ambigu est bloquant pour tout l'ajout. Corriger puis retenter.
+  Les colonnes A:R sont renseignées, dates en Excel, formules N=G et O=CONCATENATE(L,M,N)
+  sur les nouvelles lignes ; le filtre s'étend. Un numéro ASEI purement numérique sans
+  zéro initial est numérique dans le général. Les préfixes/zéros significatifs sont conservés.
+  Les autres onglets sont inchangés ; aucune ancienne ligne n'est écrasée.
+- « Exporter le classeur général actualisé » : nouvelle copie datée dans le dossier
+  local mémorisé. Le fichier Excel original n'est JAMAIS écrasé. Si l'export est annulé,
+  réexporter : les modifications restent enregistrées dans la copie locale. Vérifier
+  et utiliser la dernière copie actualisée dans les autres applications / appareils.
+- « Exporter Excel » est l'export individuel habituel A:R (y compris modèle et listes).
+  L'ajout au général ne vide ni ne modifie les saisies. Un brouillon incomplet demande
+  confirmation pour l'export indépendant. Pour corriger une entrée déjà intégrée,
+  traiter la correction dans une copie du général, ne pas réimporter un ancien général.
+- Le bouton de partage kDrive est retiré. Le dossier local d'exports reste mémorisé.
 
-NOUVEAUTÉS
-- Entrées, produits, établissements, scanner et export de la V1.1 conservés.
-- Câbles RJ45 : dix couleurs initiales (vert, jaune, bleu, violet, noir, rose, rouge, marron, orange, blanc) et quatre longueurs (0,5 m, 1 m, 2 m, 3 m). Saisir une quantité entière positive ou nulle par case, vérifier les totaux, enregistrer. Ajouter couleur/longueur selon besoin. Les données sont mémorisées localement. Un export enregistre aussi les quantités. Le fichier Cables_RJ45_<date>_<identifiant>.xlsx contient uniquement l'inventaire des câbles.
-- Mail Jacques : jacques.mendonca@spie.com. APK : Préparer le mail ouvre le partage Android avec la pièce jointe et les champs destinataire/objet ; choisir la messagerie et vérifier les champs (certaines applications ignorent le destinataire prérempli). PWA : exporter Excel puis Préparer le mail ouvre Outlook Web avec destinataire et objet ; joindre manuellement le fichier. Aucun envoi automatique ni serveur ajouté.
-- Sorties stock : choisir le vrai classeur général « Gestion Entrée STOCK ASEI_2026 gene.xlsx » ou sa copie la plus récente, même si le nom ou l'année du fichier change. Onglet Gestion Entrée (espaces/accents normalisés), 2 lignes d'en-tête, onglet Etab pour code/nom/code AD. Le classeur doit conserver les colonnes attendues A:R, taille maximale 8 Mo. Pas besoin du modèle Entré pour rechercher/sortir ou exporter le général.
-- Rechercher le numéro ASEI en G (saisie/douchette), avec ou sans préfixe ASEI-, vérifier le modèle, le numéro de série et l'affectation existante. Les doublons et les matériels portant déjà une date de sortie sont bloqués. Sélectionner/saisir le code établissement et contrôler le nom automatiquement proposé, la date et la référence de commande. Confirmer.
-- La copie de travail locale met à jour I (code), J (nom), K (date Excel), L (code AD), P (commande). Si le type machine et le code AD sont présents, le code machine O standard est recalculé ; N est renseigné si vide. Les autres informations d'entrée sont conservées. Aucune date d'entrée manquante n'est inventée.
-- Exporter le classeur général actualisé : nouvelle copie datée, contenant les autres onglets d'origine. Le classeur original n'est JAMAIS écrasé. Après contrôle, conserver cette copie comme référence pour la prochaine session. Les modifications et la liste des sorties sont conservées dans l'app sur cet appareil ; charger un nouveau général remplace cette copie de travail après avertissement.
-- Exporter les lignes Entrée / Sortie : charger au préalable le modèle vide « entre stock.xlsx » dans Entrées. Les lignes sorties dans la session du classeur général sont reprises au format A:R, avec les formules N/O du modèle. Export distinct à conserver ou transmettre selon besoin.
-- Tous les nouveaux exports utilisent le dossier local mémorisé, accessible en bas de chaque onglet. Sinon, sélecteur Android ou téléchargement PWA. Aucun fichier Excel professionnel n'est fourni dans les archives. Ne pas publier les classeurs de données sur GitHub.
-- Pas de synchronisation entre appareils, comme V1.1. Pour passer sur un autre matériel, utiliser la copie actualisée exportée. La base locale n’est pas une sauvegarde externe. Ne pas vider les données du navigateur ni désinstaller l'APK.
+SORTIES DE STOCK
+Rechercher l'ASEI (G) dans le général. Vérifier modèle, série, affectation. Saisir le code
+établissement (majuscules), nom et AD proposés d'après Etab, date et commande.
+Préfixe établissement-27- proposé, compléter le suffixe ; référence modifiable.
+Confirmer : I/J/K/L/P modifiées, N/O complétées si nécessaire, autres données conservées.
+K = date de réservation/sortie, selon la règle métier validée. Toute date existante bloque
+une nouvelle sortie. Export général actualisé ou export distinct des lignes Entrée/Sortie
+(nécessite le modèle vide). Entrées et sorties peuvent être regroupées dans une seule copie.
 
-INSTALLATION
-PWA : sauvegarder la version V1.1 et les données, puis remplacer les fichiers à la racine du dépôt existant (ne pas créer un autre dépôt). Même adresse et même identité PWA. Fermer puis rouvrir l'application installée ; vérifier V1.2 TEST.
-Android : sauvegarder les exports et les sources V1.1, ouvrir EntreesStockASEI dans Android Studio, synchroniser puis générer l'APK comme d'habitude. Installer par-dessus avec la même signature ; applicationId fr.asei.entreesstock inchangé, versionCode 6. Ne pas désinstaller.
+SUIVI MATÉRIEL
+Onglet alimenté uniquement par Gestion Entrée du même classeur de travail.
+Compteurs par ASEI unique : tous, disponibles, sans numéro de commande, affectés sans
+commande, sans date de livraison (A), sans date de sortie (K). Dates textuelles du général
+reconnues comme dans PV Déploiement (format américain si ambigu), affichage JJ/MM/AAAA.
+Les disponibilités sont prudentes : pas de commande ni date K, aucun établissement reconnu,
+code/nom vide ou marqueur Stock, modèle et série présents, ASEI non ambigu.
+« Affectés sans commande » : établissement reconnu dans Etab, sans référence de commande ;
+les marqueurs Stock et codes non reconnus ne sont pas assimilés à une affectation.
+Les éventuels doublons sont signalés ; un ASEI est compté une seule fois.
+Recherche ASEI/série/modèle/commande/établissement/type, tri A-Z ou quantité décroissante.
+Arborescence catégorie > modèle > ASEI, déplier/replier, détails dates et affectation.
+Exporter le filtre et la recherche courants : trois onglets Quantités, Quantités par modèle,
+Matériels. Les dates valides sont des dates Excel. Pas d'accès aux PV ou à leurs signatures :
+« Sans PV / Actif / Archivé » et l'historique des PV restent dans PV Déploiement.
 
-CONTRÔLES RÉALISÉS
-Moteur JS testé sur les vrais modèles fournis, en copies temporaires. Réouverture des fichiers générés : 18 colonnes, date de sortie Excel, formules N/O, correspondance établissement, totaux de câbles, autres lignes et autres onglets conservés. Test de migration et de réouverture des données locales, ajout couleurs/longueurs, export, préparation du partage Android, refus sortie déjà enregistrée, avec simulation du bridge et de l'interface. Aucun vrai mail envoyé. Le navigateur graphique Chromium et le SDK Android ne sont pas opérationnels dans cet environnement : compilation et essais réels nécessaires.
+CÂBLES RJ45
+Dix couleurs et quatre longueurs initiales, listes extensibles, quantités entières et totaux.
+Enregistrer, exporter l'inventaire Excel. Préparer le mail : jacques.mendonca@spie.com.
+APK : choisir la messagerie et vérifier destinataire/pièce jointe ; PWA : exporter d'abord,
+ouvrir Outlook Web puis joindre manuellement. Aucun envoi automatique.
 
-TESTS UTILISATEUR AVANT VALIDATION
-1. V1.2 TEST visible, ancien stock et anciennes listes conservés.
-2. Saisie/scanner/exports des entrées comme avant.
-3. Câbles : dix couleurs, quatre longueurs, inscrire des quantités et vérifier les totaux.
-4. Ajouter Gris et 5 m ; fermer/réouvrir et vérifier inventaire mémorisé.
-5. Exporter le fichier câbles et vérifier les cellules/totaux dans Excel.
-6. Préparer un mail de test : vérifier le destinataire, objet et fichier (ne pas envoyer les données TEST).
-7. Charger une COPIE du classeur général ; rechercher un ASEI disponible, vérifier le modèle et la série.
-8. Saisir un code établissement, contrôler le nom et le code AD, renseigner date et commande, valider.
-9. Exporter la copie générale ; ouvrir Excel, vérifier I/J/K/L/P et les autres onglets ; vérifier original intact.
-10. Exporter les lignes Entrée/Sortie ; ouvrir Excel, vérifier A:R, N/O et données d'entrée.
-11. Essayer de rechercher/sortir à nouveau le même ASEI : blocage ; essayer un code inconnu : refus.
-12. Fermer/réouvrir, vérifier sorties enregistrées, inventaire et dossier local. Tester Chrome/Vivaldi sur PC et l'APK sur Nothing/tablette.
-Conserver la V1.1 DÉFINITIVE jusqu'à validation des tests.
+DOSSIERS ET SÉCURITÉ
+Utiliser un dossier local autorisé. Si le navigateur ne propose pas de dossier persistant,
+utiliser le téléchargement habituel. Android : choisir le dossier via le sélecteur système.
+Aucune synchronisation automatique entre appareils. Ne pas publier de classeurs ou de données
+professionnelles sur GitHub. Conserver des sauvegardes externes et ne pas désinstaller.
+Ne jamais travailler simultanément sur plusieurs copies du général.
 
+TESTS À EFFECTUER SUR UNE COPIE
+1. V1.3 TEST visible, ancien stock, listes, câbles et dossier conservés ; plus de bouton kDrive.
+2. Charger modèle et général, créer un lot fictif de 3 ; scanner 2 séries ; ajouter au général :
+   2 nouvelles lignes, 1 incomplète exclue, aperçu et confirmation. Exporter le général.
+3. Vérifier dernière ligne, A:R, formules N/O, date, filtre étendu et autres onglets intacts.
+4. Relancer le même ajout : zéro doublon ; compléter la 3e série, ajouter : une ligne.
+5. Conflit ASEI ou série : aucune ligne ajoutée ; annuler une confirmation : aucun changement.
+6. L'export classique fonctionne comme avant. Les nouvelles lignes restent dans les saisies.
+7. Suivi : comparer les 6 compteurs, rechercher une nouvelle réception, déplier les groupes,
+   changer le tri ; exporter et vérifier les 3 onglets.
+8. Sortir/réserver un nouveau matériel : suivre la baisse des disponibles et de « sans date K » ;
+   exporter le général et les lignes de sortie ; contrôler les anciennes sorties.
+9. Câbles : saisie, export, préparation du mail (ne pas envoyer les données TEST).
+10. Fermer/réouvrir ; reprendre les mêmes données et le dossier. PC Chrome/Vivaldi et Nothing.
 
---- HISTORIQUE DES VERSIONS PRÉCÉDENTES ---
-
-ENTRÉES DE STOCK ASEI — V1.1 DÉFINITIVE
-Mise à jour de la V1.0.1 DÉFINITIVE : partage volontaire du fichier Excel vers kDrive ou une autre application choisie, dossier d’export mémorisé conservé. Aucune connexion Supabase et aucun changement aux cinq applications existantes. Les données restent sur le navigateur/appareil. L'original entre stock.xlsx n'est PAS inclus dans les sources : importer votre fichier privé via Choisir le modèle Excel. Ne jamais déposer votre classeur de travail ni un export dans le dépôt GitHub public.
-
-INSTALLATION PWA
-Pour mettre à jour : sauvegarder les exports et les sources de la version en cours, dézipper cette archive et remplacer les fichiers à la racine du dépôt GitHub Entrées de stock existant (y compris export-folder.js, nouveau fichier). Publier les changements via GitHub Pages et fermer/réouvrir la PWA installée dans Chrome ou Vivaldi. Vérifier V1.1 DÉFINITIVE. Il n'est pas nécessaire de désinstaller la PWA, de supprimer ses données ni de créer un nouveau dépôt. L'identité PWA /asei-apps/entrees-stock et le stockage de travail sont conservés à la même adresse HTTPS et dans le même profil navigateur. Android : utiliser de préférence le scanner natif ; la PWA utilise BarcodeDetector lorsque fourni par le navigateur, sinon douchette USB/Bluetooth ou saisie manuelle.
-
-UTILISATION
-1. Choisir le fichier Excel original entre stock.xlsx. Les trois onglets Entré, produit, Etab et les en-têtes/formules sont vérifiés. Ne pas utiliser un export déjà rempli comme modèle.
-2. Choisir le produit, saisir la quantité (1 à 5000) et le premier ASEI avec ou sans préfixe. Les zéros initiaux sont conservés. Indiquer date entrée (date du jour proposée), établissement, DA, référence commande si utiles. Le type machine vient de produit, et peut être corrigé.
-3. Créer les lignes. Les réceptions successives s'ajoutent à la liste existante. Les doublons ASEI sont refusés.
-4. Scanner les séries, dans l'ordre des lignes incomplètes ; la ligne suivante devient active immédiatement. Saisie clavier ou douchette avec Entrée également. Le scanner continu Android permet jusqu'à 500 lectures par session, avec torche, son, vibration ; les résultats sont intégrés au retour de la session. Les doublons de série sont refusés en ignorant la casse.
-5. Modifier ou effacer une ligne si nécessaire. Les colonnes non renseignées restent vides.
-6. Produits : ajouter, modifier, supprimer (type, référence catalogue, modèle, type machine). Établissements : code, nom, code AD. Les modifications préservent les lignes de matériel déjà créées et sont reprises dans les onglets correspondants à l'export.
-7. Exporter Excel : nouvelle copie datée. Les 18 colonnes A:R de l'onglet Entré, en-têtes, style ligne 2, filtres, volets et autres onglets sont conservés. N=G et O=CONCATENATE(L,M,N) sur chaque ligne, avec valeurs enregistrées pour faciliter la reprise par le Gestionnaire de fichiers ASEI. Le type M/L est celui du produit ou celui saisi, jamais imposé L à tous. Si des séries manquent, confirmation explicite pour un export INCOMPLET.
-8. Dans Matériels saisis, section Dossier des exports Excel : choisir un dossier et autoriser l'accès. Le choix reste mémorisé par appareil/profil navigateur. Les prochains exports créent un nouveau fichier dans ce dossier, sans demande de sélection supplémentaire si l'autorisation reste valide. Modifier le dossier, réautoriser ou l'oublier ne touche ni aux fichiers existants ni aux saisies. Si l'accès est retiré, réautoriser ou oublier le dossier avant un nouvel export. En l'absence de dossier choisi, la PWA télécharge normalement et Android propose son sélecteur d'enregistrement. Le choix persistant de dossier nécessite une PWA compatible (notamment Chrome/Vivaldi sur PC, à vérifier sur l'appareil) ; Android utilise le sélecteur de dossiers système.
-9. Conserver une copie du fichier exporté en dehors de l'application avant de vider les lignes. Le travail est enregistré localement (IndexedDB PWA, fichier interne Android), pas synchronisé entre appareils. Pas de chiffrement applicatif spécifique de ce stock ni sauvegarde cloud. Ne pas effacer les données du navigateur sans exporter.
-
-TESTS AVANT VALIDATION
-- Importer le vrai modèle : 22 produits et 64 établissements dans la version fournie.
-- Lot de 3 à partir de ASEI-00099 : ASEI-00099, ASEI-00100, ASEI-00101.
-- Trois séries différentes + essai de doublon et correction d'une ligne, nouvelle réception sans doublon.
-- Android : autoriser caméra, scan continu, torche, son/vibration, annuler et reprendre.
-- PWA : Chrome et Vivaldi installés sur bureau ; douchette/saisie/si disponible caméra.
-- Modifier puis ajouter/supprimer un produit et un établissement. Redémarrer : listes et lignes conservées.
-- Exporter puis ouvrir dans Excel : en-têtes, A:R, date, modèle, série, ASEI ; N et O vraies formules ; listes à jour.
-- Vérifier qu'un export incomplet demande confirmation, que le modèle reste intact, que les applications PWA coexistent.
-- Choisir un dossier d'exports, générer deux fichiers à la suite et vérifier les deux copies et les formules dans Excel.
-- Fermer puis rouvrir l'application, vérifier dossier et saisies conservés, puis exporter à nouveau.
-- Annuler le changement de dossier, puis le modifier, l'oublier et tester le téléchargement / sélecteur Android habituel.
-- Si l'autorisation devient insuffisante, vérifier le refus explicite puis réautoriser. Ne jamais écraser un fichier existant.
-Contrôles effectués ici : syntaxe JavaScript, correspondance d'en-têtes et IDs, tests indépendants du moteur XLSX avec le vrai modèle, deux exports réouverts avec vérification des formules, cellules, dates, filtres, listes et 160 lignes. Dans la V1.0.1 TEST validée : régression du moteur Excel et simulation de la mémorisation, de l’autorisation refusée, de deux écritures et d’une collision de nom, et des erreurs d’écriture. Le SDK Android et un navigateur graphique de test ne sont pas disponibles ici : compilation Android et essais sur vos appareils requis.
-
-
-PARTAGE EXCEL VERS KDRIVE — V1.1 DÉFINITIVE
-- Installer kDrive sur les appareils Android, être connecté à l’espace autorisé. Le partage utilise le menu système, sans identifiant kDrive enregistré dans Entrées de stock, sans WebDAV, sans connexion directe ni abonnement supplémentaire.
-- Depuis Matériels saisis > Partager le fichier Excel, Android propose « Partager Excel vers kDrive… ». Choisis kDrive dans le menu, puis le dossier ASEI souhaité et confirme dans kDrive. L’application ne peut pas vérifier l’upload ni la synchronisation kDrive. Vérifier la présence du fichier dans kDrive sur les autres appareils.
-- Sur PWA compatible : « Préparer le partage Excel », puis « Ouvrir le menu de partage ». Le second clic est nécessaire pour respecter l’activation utilisateur. Si le menu de partage ne s’ouvre pas ou ne prend pas Excel en charge, utiliser Exporter Excel dans le dossier kDrive mémorisé.
-- Sur PC : sélectionner le dossier kDrive synchronisé comme dossier d’export. L’export classique reste disponible même quand le partage n’est pas pris en charge.
-- Chaque partage génère le même classeur Excel que l’export classique, avec un nom daté unique ; un brouillon incomplet demande confirmation. Modifier les saisies après préparation invalide le fichier préparé (PWA).
-- Le partage ne vide pas les lignes ni ne change les paramètres de dossier. Il ne sauvegarde pas automatiquement le fichier dans le dossier mémorisé ; utiliser Exporter Excel pour une copie locale distincte. Android conserve temporairement la copie dans un cache privé et efface les anciennes copies de partage de plus de sept jours lors d’une nouvelle préparation. Aucun accès aux autres dossiers ni permission réseau nouvelle dans cette application.
-- Ne partager que des fichiers autorisés par l'entreprise, vers un espace cloud professionnel approuvé. Ne pas utiliser l’espace personnel pour des données professionnelles confidentielles sans autorisation.
-
-TESTS V1.1 SUR APPAREILS
-1. Avant mise à jour : sauvegarder les exports et les sources V1.0.1 DÉFINITIVE. Installer par-dessus avec même paquet/signature sans désinstaller.
-2. Vérifier V1.1 DÉFINITIVE, modèle, matériel, listes et dossier d’export conservés.
-3. Vérifier l’export classique et le scan.
-4. Android : partager un classeur fictif, sélectionner kDrive, choisir dossier ASEI, confirmer. Vérifier le fichier sur PC et tablette, ouvrir dans Excel et comparer cellules/formules.
-5. Annuler le menu de partage ; vérifier que le stock et le dossier restent intacts ; recommencer, vérifier nom de fichier différent.
-6. PWA : si le partage Excel est disponible, préparer puis ouvrir le menu ; annuler et retenter. Modifier une ligne après préparation : l’ancien fichier n’est plus partageable. Sinon, utiliser l’export classique.
-7. Brouillon : refuser le partage incomplet puis accepter et vérifier le nom INCOMPLET.
-8. Sur PC : exporter dans le dossier kDrive mémorisé ; vérifier présence sur les deux appareils Android.
-9. Fermer et rouvrir ; vérifier les données et le réglage de dossier conservés.
-Contrôles ici : tests simulés du menu de partage PWA/bridge Android (annulation, geste utilisateur, type de fichier, brouillon, invalidation de la copie, refus navigateur, conservation des saisies), tests de mémorisation et moteur Excel inchangé. Le SDK Android et un navigateur graphique de test ne sont pas disponibles ici ; compilation et essais réels nécessaires.
-
-VALIDATION DU 21/12/2026
-Tests utilisateur confirmés : export direct PC vers kDrive, fichiers visibles et lisibles sur Nothing, partage Android et récupération PC/tablette. Sur PC, le menu de partage ne s’est pas ouvert lors de l’essai : l’export dans le dossier kDrive synchronisé est la méthode retenue. La version définitive conserve le moteur, le partage, les données, le package Android et l’identité PWA. Seules la mention de version, la versionCode Android, le renouvellement du cache PWA et la documentation changent. La compilation de cette archive reste à réaliser sur votre PC.
+Contrôles ici : tests du moteur sur copies des vrais classeurs (aucun fichier source modifié),
+réouverture Excel, préservation des quatre autres onglets et de toutes les anciennes cellules,
+tests d'interface simulée Android et PWA, migrations, conflits, rapports, annulation et exports. Le SDK Android
+et le navigateur graphique de test ne sont pas opérationnels ici. Compiler et tester sur les appareils.

@@ -1,10 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id), E=ASEIEngine, KEY='asei-entrees-stock-v1';
 const native=window.NativeStock, FOLDER=StockExportFolder;
-let preparedShare=null;
 const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 let exportHandle=null,folderReady=false, exportFolderInfo={name:'',permission:'absent'};
-let state={template:null,name:'',products:[],sites:[],rows:[],generalRaw:null,generalName:'',generalExits:[],cables:E.cableDefaults()},db,editing,stream,generation=0,nativeBusy=false,busy=false,persistQueue=Promise.resolve();
+let state={template:null,name:'',products:[],sites:[],rows:[],generalRaw:null,generalName:'',generalExits:[],generalEntries:[],cables:E.cableDefaults()},db,editing,stream,generation=0,nativeBusy=false,busy=false,persistQueue=Promise.resolve();
 const norm=x=>String(x??'').trim().toUpperCase();
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -19,7 +18,7 @@ const options=(node,list,empty,fn)=>{const old=node.value;node.replaceChildren(n
 function rowNode(parent,values,actions){const tr=document.createElement('tr');for(const v of values){const td=document.createElement('td');td.textContent=v??'';tr.append(td)}const td=document.createElement('td');for(const [label,fn,cls] of actions){const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls||'';b.onclick=fn;td.append(b)}tr.append(td);parent.append(tr);return tr}
 function modelLabel(p){return [p.model,p.type,p.ref].filter(Boolean).join(' · ')}
 function siteLabel(s){return [s.code,s.name,s.ad].filter(Boolean).join(' · ')}
-function controls(){const ready=!!state.template&&!!db&&!busy&&!nativeBusy;for(const id of ['generate','newProduct','newSite'])$(id).disabled=!ready;for(const id of ['scanCamera','addSerial','serial'])$(id).disabled=!ready||!active();$('clearRows').disabled=!ready||!state.rows.length;$('export').disabled=!ready||!state.rows.length||!folderReady;$('templateFile').disabled=!db||busy||nativeBusy;const ok=!!db&&!busy&&!nativeBusy;const supported=!!native?.chooseExportFolder||typeof window.showDirectoryPicker==='function';$('chooseExportFolder').disabled=!ok||!supported;$('authorizeExportFolder').disabled=!ok;$('forgetExportFolder').disabled=!ok;renderShareControls(ready);newControls();}
+function controls(){const ready=!!state.template&&!!db&&!busy&&!nativeBusy;for(const id of ['generate','newProduct','newSite'])$(id).disabled=!ready;for(const id of ['scanCamera','addSerial','serial'])$(id).disabled=!ready||!active();$('clearRows').disabled=!ready||!state.rows.length;$('export').disabled=!ready||!state.rows.length||!folderReady;$('templateFile').disabled=!db||busy||nativeBusy;const ok=!!db&&!busy&&!nativeBusy;const supported=!!native?.chooseExportFolder||typeof window.showDirectoryPicker==='function';$('chooseExportFolder').disabled=!ok||!supported;$('authorizeExportFolder').disabled=!ok;$('forgetExportFolder').disabled=!ok;newControls();}
 function renderRows(){let q=norm($('search').value),f=$('filter').value,parent=$('rows');parent.replaceChildren();let filtered=state.rows.filter(r=>(!q||[r.asei,r.serial,r.model,r.site].some(v=>norm(v).includes(q)))&&(f==='all'||f==='done'&&norm(r.serial)||f==='pending'&&!norm(r.serial)));for(const r of filtered.slice(0,1000)){let tr=rowNode(parent,[r.asei,r.model,r.serial||'À scanner',r.site,[r.ad,r.machine,r.asei].join('')],[['Modifier',()=>edit('row',r)],['Effacer',()=>remove('row',r),'danger']]);tr.cells[2].className=r.serial?'done':'pending'}if(!filtered.length){let tr=parent.insertRow();let td=tr.insertCell();td.colSpan=6;td.textContent='Aucun matériel à afficher.'}$('rowCount').textContent=filtered.length+' ligne(s) affichable(s)'+(filtered.length>1000?' · Affichage limité à 1 000, utiliser la recherche':'')+' / '+state.rows.length;}
 function renderLists(){for(const [kind,id,search,fields] of [['products','productRows','productSearch',['type','ref','model','machine']],['sites','siteRows','siteSearch',['code','name','ad']]]){const el=$(id),q=norm($(search).value);el.replaceChildren();for(const x of state[kind].filter(x=>fields.some(f=>norm(x[f]).includes(q))))rowNode(el,fields.map(f=>x[f]),[['Modifier',()=>edit(kind,x)],['Supprimer',()=>remove(kind,x),'danger']]);}}
 function updateRange(){try{const a=E.stockIds($('first').value,$('quantity').value);$('range').textContent=a.length+' ligne(s) · '+a[0]+' → '+a.at(-1)}catch{$('range').textContent=''}}
@@ -38,7 +37,7 @@ $('scanCamera').onclick=async()=>{if(!active()||busy||nativeBusy)return;stop();i
 window.nativeStockCodes=async codes=>{nativeBusy=false;controls();if(Array.isArray(codes)&&codes.length)await guard(()=>fill(codes));else message('Session de scan terminée sans nouveau code.')};
 window.nativeStockError=m=>{nativeBusy=false;controls();message(m,true)};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!nativeBusy)stop()});
-for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{stop();for(const n of document.querySelectorAll('nav button'))n.classList.toggle('selected',n===b);for(const n of document.querySelectorAll('.view'))n.hidden=n.id!==b.dataset.view;$('templatePanel').hidden=['cables','outgoing'].includes(b.dataset.view);};
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{stop();for(const n of document.querySelectorAll('nav button'))n.classList.toggle('selected',n===b);for(const n of document.querySelectorAll('.view'))n.hidden=n.id!==b.dataset.view;$('templatePanel').hidden=['cables','outgoing','tracking'].includes(b.dataset.view);$('generalPanel').hidden=!['stock','outgoing','tracking'].includes(b.dataset.view);if(b.dataset.view==='tracking')renderTracking();};
 for(const id of ['search','filter'])$(id).oninput=renderRows;for(const id of ['productSearch','siteSearch'])$(id).oninput=renderLists;
 const fields={products:[['model','Modèle',true],['type','Type'],['ref','Référence catalogue'],['machine','Type machine (M / L / autre)']],sites:[['code','Code établissement',true],['name','Établissement',true],['ad','Code AD machine']],row:[['asei','N° ASEI',true],['serial','N° de série'],['model','Modèle',true],['date','Date entrée',true,'date'],['type','Type matériel'],['ref','Réf. cat.'],['da','DA SPIE'],['control','Contrôle GLP/SCCM'],['code','Code établissement'],['site','Établissement'],['outDate','Date sortie',false,'date'],['ad','Code AD Site'],['machine','Type machine'],['order','Référence commande'],['note','Remarque'],['park','Gestion parc']]};
 function edit(kind,item){if(busy||nativeBusy||!state.template)return;stop();editing={kind,id:item?.id||uid(),item:item||{}};$('editorTitle').textContent=kind==='row'?'Modifier le matériel':kind==='products'?'Produit':'Établissement';$('editorFields').replaceChildren();for(const [key,name,required,type] of fields[kind]){let l=document.createElement('label'),i=document.createElement('input');i.name=key;i.type=type||'text';i.value=item?.[key]||'';i.required=!!required;l.append(document.createTextNode(name),i);$('editorFields').append(l)}$('editor').showModal()}
@@ -89,52 +88,13 @@ $('forgetExportFolder').onclick=()=>guard(async()=>{
 });
 window.nativeStockFolderChanged=async(ok,msg)=>{nativeBusy=false;folderReady=true;try{await refreshExportFolder();message(msg,!ok)}catch(e){fail(e)}finally{controls()}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db&&!busy&&!nativeBusy)refreshExportFolder().catch(fail)});
-// Preparing a share never changes the workbook template, saved rows or export folder.
-function shareAvailable(){
- return native?typeof native.shareExcel==='function':typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&typeof File==='function';
-}
-function renderShareControls(ready){
- if(preparedShare&&preparedShare.snapshot!==state)preparedShare=null;
- const supported=shareAvailable();
- $('prepareShare').disabled=!ready||!state.rows.length||!supported;
- $('prepareShare').textContent=native?'Partager Excel vers kDrive…':'Préparer le partage Excel';
- $('sendShare').hidden=!preparedShare;$('sendShare').disabled=!ready;
- $('cancelShare').hidden=!preparedShare;$('cancelShare').disabled=busy||nativeBusy;
- $('shareStatus').textContent=preparedShare?'Fichier prêt : '+preparedShare.file.name+' — ouvre le menu de partage.':supported?'Choisis kDrive dans le menu de partage, puis ton dossier ASEI.':'Partage de fichiers indisponible sur ce navigateur. Utilise Exporter Excel (dossier kDrive sur PC), puis partage le fichier manuellement si nécessaire.';
-}
-async function prepareWorkbook(forShare=false){
+async function prepareWorkbook(){
  const complete=!active();
- if(!complete&&!confirm('Des numéros de série manquent. '+(forShare?'Partager':'Exporter')+' quand même un brouillon incomplet ?'))return null;
+ if(!complete&&!confirm('Des numéros de série manquent. Exporter quand même un brouillon incomplet ?'))return null;
  const bytes=await E.stockExport(state.template,state.rows,state.products,state.sites,complete);
  const stamp=today()+'_'+new Date().toTimeString().slice(0,8).replaceAll(':','-');
- const suffix=forShare?'_'+uid().replaceAll('-',''):'';
- return {bytes,name:'Entrees_STOCK_ASEI_'+stamp+suffix+(complete?'':'_INCOMPLET')+'.xlsx',mime:XLSX_MIME};
+ return {bytes,name:'Entrees_STOCK_ASEI_'+stamp+(complete?'':'_INCOMPLET')+'.xlsx',mime:XLSX_MIME};
 }
-$('prepareShare').onclick=()=>guard(async()=>{
- if(!shareAvailable())throw Error('Partage direct indisponible. Utilise l’export classique.');
- stop();preparedShare=null;controls();
- const pack=await prepareWorkbook(true);if(!pack)return;
- if(native){
-   nativeBusy=true;controls();
-   try{native.shareExcel(pack.name,b64(pack.bytes));message('Préparation du menu de partage Android…')}
-   catch(e){nativeBusy=false;controls();throw e}
-   return;
- }
- const file=new File([pack.bytes],pack.name,{type:pack.mime});
- if(!navigator.canShare({files:[file]}))throw Error('Ce navigateur ne permet pas de partager ce classeur Excel. Exporte-le puis partage-le depuis ton gestionnaire de fichiers.');
- preparedShare={file,snapshot:state};controls();message('Fichier prêt. Clique sur Ouvrir le menu de partage.');
-});
-$('cancelShare').onclick=()=>{if(busy||nativeBusy)return;preparedShare=null;controls();message('Préparation annulée. Les saisies sont conservées.')};
-$('sendShare').onclick=()=>guard(async()=>{
- // Appelé directement par le clic, sans attendre la génération du classeur : activation utilisateur Web Share.
- if(!preparedShare||preparedShare.snapshot!==state){preparedShare=null;throw Error('Prépare à nouveau le fichier après tes modifications.')}
- const file=preparedShare.file;
- try{
-   if(!navigator.canShare({files:[file]}))throw Error('Partage Excel indisponible. Utilise Exporter Excel.');
-   await navigator.share({files:[file]});
-   preparedShare=null;message('Fichier remis au service de partage. Vérifie son enregistrement dans kDrive.');
- }catch(e){if(e.name==='AbortError'){message('Partage annulé. Le fichier est encore prêt.');return}throw e}
-});
 window.nativeStockShared=(ok,msg)=>{nativeBusy=false;controls();message(msg,!ok)};
 $('export').onclick=()=>guard(async()=>{
  if(!folderReady)throw Error('Vérifie d’abord le dossier d’export.');
@@ -159,6 +119,7 @@ function renderGeneral(){
  $('exitSiteCodes').replaceChildren(...(general?.sites||[]).map(s=>{let o=document.createElement('option');o.value=s.code;o.label=s.site;return o}));
  const rows=state.generalExits||[];$('exitCount').textContent=rows.length+' sortie(s) enregistrée(s) ; exporte la copie actualisée dans ton dossier local.';
  $('exitRows').replaceChildren();for(const x of rows){let tr=$('exitRows').insertRow();for(const v of [x.asei,x.site,x.date.split('-').reverse().join('/'),x.order])tr.insertCell().textContent=v;}
+ if(!$('tracking').hidden)renderTracking();
 }
 function updateExitSite(){
  try{
@@ -175,15 +136,20 @@ function newControls(){
  const ok=!!db&&!busy&&!nativeBusy;
  for(const id of ['generalFile','saveCables','addColor','addLength','mailCables'])$(id).disabled=!ok;
  $('findExit').disabled=!ok||!general;$('saveExit').disabled=!ok||!foundExit||!!foundExit.outDate;
- $('exportGeneral').disabled=!ok||!folderReady||!general||!state.generalExits?.length;
- $('exportExitLines').disabled=$('exportGeneral').disabled||!state.template;
+ const completed=state.rows.filter(r=>norm(r.serial)).length,added=state.generalEntries?.length||0,exits=state.generalExits?.length||0;
+ $('appendGeneral').disabled=!ok||!general||!completed;
+ $('entryGeneralHint').textContent=!general?'Charge le classeur général en haut de la page.':completed+' ligne(s) complétée(s) à vérifier · '+(state.rows.length-completed)+' à scanner · '+added+' entrée(s) ajoutée(s) à cette copie.';
+ $('exportGeneral').disabled=$('exportGeneralEntries').disabled=!ok||!folderReady||!general||!(added||exits);
+ $('exportExitLines').disabled=!ok||!folderReady||!general||!exits||!state.template;
+ $('materialExport').disabled=!ok||!folderReady||!general;
+ $('materialExpand').disabled=$('materialCollapse').disabled=!general;
  $('exitExportHint').textContent=!state.template?'Pour activer l’export des lignes, charge le modèle vide « entre stock.xlsx » dans l’onglet Entrées.':!state.generalExits?.length?'Enregistre au moins une sortie pour exporter les lignes.':!folderReady?'Vérifie le dossier des exports Excel.':'Modèle chargé : les lignes Entrée / Sortie peuvent être exportées.';
  $('exportCables').disabled=!ok||!folderReady;
 }
 $('generalFile').onchange=()=>{const f=$('generalFile').files[0];$('generalFile').value='';if(!f)return;guard(async()=>{
- if(state.generalExits?.length&&!confirm('Remplacer le classeur de travail ? Les sorties enregistrées dans la copie locale seront remplacées. Vérifie que tu as exporté le classeur actualisé.'))return;
+ if((state.generalExits?.length||state.generalEntries?.length)&&!confirm('Remplacer le classeur de travail ? Les entrées et sorties de la copie locale seront remplacées. Vérifie que tu as exporté le classeur actualisé.'))return;
  if(f.size>8*1024*1024)throw Error('Classeur général trop volumineux (maximum 8 Mo).');
- const raw=await f.arrayBuffer(),g=await E.generalRead(raw);await commit({...state,generalRaw:raw,generalName:f.name,generalExits:[]});general=g;resetExit();$('findAsei').value='';renderGeneral();message('Classeur général lu : '+g.index.size+' numéros ASEI détectés.');
+ const raw=await f.arrayBuffer(),g=await E.generalRead(raw);await commit({...state,generalRaw:raw,generalName:f.name,generalExits:[],generalEntries:[]});general=g;resetExit();$('findAsei').value='';renderGeneral();message('Classeur général lu : '+g.index.size+' numéros ASEI détectés.');
 })};
 $('findAsei').oninput=()=>{resetExit();controls()};
 $('findExitForm').onsubmit=e=>{e.preventDefault();guard(async()=>{
@@ -215,10 +181,25 @@ async function saveNewFile(name,bytes){
  else if(exportHandle){const saved=await FOLDER.write(exportHandle,name,bytes);message('Fichier Excel enregistré : '+exportHandle.name+'/'+saved);return saved}
  else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:XLSX_MIME}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);message('Fichier préparé : '+name+' — vérifie son téléchargement.');return name}
 }
-$('exportGeneral').onclick=()=>guard(async()=>{
- if(!general||!state.generalExits.length)throw Error('Aucune sortie à exporter.');
- const base=state.generalName.replace(/\.xlsx$/i,'').replace(/_SORTIES_\d{4}-\d{2}-\d{2}.*/,'').replace(/[<>:"/\\|?*\x00-\x1F]/g,'_').slice(0,90);
- await saveNewFile(base+'_SORTIES_'+stamp()+'.xlsx',new Uint8Array(state.generalRaw));
+$('appendGeneral').onclick=()=>guard(async()=>{
+ if(!general)throw Error('Choisis le classeur général.');
+ stop();
+ const p=E.generalEntryPlan(general,state.rows);
+ if(p.conflicts.length)throw Error('Conflit de stock : '+p.conflicts.slice(0,5).join(' ; ')+'. Aucune ligne ajoutée.');
+ if(!p.add.length){message('Aucune nouvelle réception à ajouter. '+p.existing.length+' déjà présente(s), '+p.pending+' à scanner.');return}
+ if(!confirm('Ajouter '+p.add.length+' réception(s) au classeur général ?\n'+p.add.slice(0,12).map(x=>x.asei+' · '+x.serial).join('\n')+(p.add.length>12?'\n…':'')+'\n'+p.existing.length+' déjà présente(s) ignorée(s) ; '+p.pending+' incomplète(s) non ajoutée(s).\nSeule la copie locale sera modifiée.'))return;
+ const result=await E.generalAppend(state.generalRaw,state.rows);
+ if(result.bytes.byteLength>8*1024*1024)throw Error('Copie générale supérieure à 8 Mo : aucune entrée ajoutée, exporte et traite le classeur sur PC.');
+ const g=await E.generalRead(result.bytes);
+ await commit({...state,generalRaw:result.bytes,generalEntries:[...(state.generalEntries||[]),...result.records]});
+ general=g;resetExit();$('findAsei').value='';renderGeneral();controls();message(result.records.length+' entrée(s) ajoutée(s). '+result.existing+' déjà présente(s) ; '+result.pending+' à scanner. Exporte la copie générale actualisée. Les saisies et l’export classique restent disponibles.');
+});
+$('exportGeneral').onclick=$('exportGeneralEntries').onclick=()=>guard(async()=>{
+ const n=state.generalEntries?.length||0,m=state.generalExits?.length||0;
+ if(!general||!(n||m))throw Error('Aucune mise à jour à exporter.');
+ const base=state.generalName.replace(/\.xlsx$/i,'').replace(/_(SORTIES|ENTREES|ACTUALISE)_\d{4}-\d{2}-\d{2}.*/,'').replace(/[<>:"/\\|?*\x00-\x1F]/g,'_').slice(0,90);
+ const suffix=n&&m?'ACTUALISE':n?'ENTREES':'SORTIES';
+ await saveNewFile(base+'_'+suffix+'_'+stamp()+'.xlsx',new Uint8Array(state.generalRaw));
 });
 $('exportExitLines').onclick=()=>guard(async()=>{
  if(!state.template)throw Error('Charge le modèle « entre stock.xlsx » dans Entrées.');
@@ -261,6 +242,42 @@ $('mailCables').onclick=()=>{
  window.open(url,'_blank','noopener,noreferrer');message('Outlook Web : joins le fichier '+cableMailFile+' puis vérifie et envoie le message.');
 };
 window.addEventListener('beforeunload',e=>{if(cableDirty){e.preventDefault();e.returnValue=''}});
+
+let materialFilter='all';
+function currentMaterials(){return E.materialFiltered(E.materialItems(general),materialFilter,$('materialSearch').value)}
+function textNode(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
+function renderTracking(){
+ const items=E.materialItems(general),filtered=E.materialFiltered(items,materialFilter,$('materialSearch').value),sort=$('materialSort').value||'name';
+ const filters=$('materialFilters');filters.replaceChildren();
+ for(const [key,label] of E.MATERIAL_FILTERS){const b=textNode('button',label+' : '+E.materialFiltered(items,key).length);b.type='button';b.className=key===materialFilter?'primary':'';b.setAttribute('aria-pressed',String(key===materialFilter));b.onclick=()=>{materialFilter=key;renderTracking()};filters.append(b)}
+ $('materialTotal').textContent=general?'Total affiché : '+filtered.length+' / '+items.length+' matériels'+(items.some(x=>x.status.startsWith('Doublon'))?' · Des ASEI en double sont à vérifier.':''):'Charge le classeur général.';
+ const host=$('materialGroups');host.replaceChildren();
+ for(const group of E.materialGroups(filtered,sort)){
+  const category=document.createElement('details');category.className='material-group';category.append(textNode('summary',group.type+' — '+group.count));
+  for(const model of group.models){
+   const section=document.createElement('details');section.className='material-group model-group';section.append(textNode('summary',model.model+' — '+model.items.length));
+   for(const x of model.items){
+    const row=document.createElement('details');row.className='material-row';row.append(textNode('summary',x.asei+' — '+x.status));
+    row.append(textNode('p','Série : '+(x.serial||'—')+' · Commande : '+(x.order||'—')));
+    row.append(textNode('p','Établissement : '+(x.site||'—')+' · Code : '+(x.code||'—')));
+    row.append(textNode('p','Livraison : '+(x.delivery||'—')+' · Sortie : '+(x.exit||'—')));
+    section.append(row);
+   }
+   category.append(section);
+  }
+  host.append(category);
+ }
+ if(general&&!filtered.length)host.append(textNode('p','Aucun matériel correspondant.'));
+}
+$('materialSearch').oninput=$('materialSort').onchange=renderTracking;
+$('materialExpand').onclick=()=>{for(const x of $('materialGroups').querySelectorAll('details'))x.open=true};
+$('materialCollapse').onclick=()=>{for(const x of $('materialGroups').querySelectorAll('details'))x.open=false};
+$('materialExport').onclick=()=>guard(async()=>{
+ if(!general)throw Error('Choisis le classeur général.');
+ const list=currentMaterials();
+ if(!list.length)throw Error('Aucun matériel à exporter pour ce filtre.');
+ await saveNewFile('Suivi_materiels_'+materialFilter+'_'+stamp()+'.xlsx',await E.materialExport(list,$('materialSort').value||'name'));
+});
 
 (async()=>{try{let saved;if(native?.loadState){const raw=native.loadState();if(raw.startsWith('ERREUR:'))throw Error(raw);if(raw){saved=JSON.parse(raw);if(saved.template)saved.template=Uint8Array.from(atob(saved.template),c=>c.charCodeAt(0)).buffer;if(saved.generalRaw)saved.generalRaw=Uint8Array.from(atob(saved.generalRaw),c=>c.charCodeAt(0)).buffer;}db=true;}else{db=await openDB();saved=await readDB();}if(saved)state={...state,...saved};if(state.generalRaw){try{general=await E.generalRead(state.generalRaw)}catch(e){message('Classeur général local illisible : '+e.message,true)}}$('entryDate').value=today();$('exitDate').value=today();render();if(!native){try{exportHandle=await FOLDER.load(db);folderReady=true}catch(e){renderExportFolder();message('Dossier mémorisé inaccessible : '+e.message,true);return}}else folderReady=true;await refreshExportFolder()}catch(e){fail(e);controls()}})();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

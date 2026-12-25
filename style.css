@@ -13,3 +13,8 @@ main,.view,.panel{min-width:0} .template>div{min-width:0;overflow-wrap:anywhere}
 #cableTable tfoot{background:#e8f4f4;font-weight:700} .cable-color{display:inline-block;width:12px;height:12px;border:1px solid #aeb9c4;border-radius:4px;margin-right:6px;vertical-align:middle}
 .cable-add{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}.cable-add button{margin-top:8px;width:100%}
 @media(max-width:600px){nav{grid-template-columns:repeat(2,minmax(0,1fr))}nav button:first-child{grid-column:1/-1}.cable-add,#exitForm .grid{grid-template-columns:1fr}#outgoing .filebutton{width:100%}}
+
+/* Suivi matériel */
+.material-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:12px 0}.material-filters button{text-align:left;white-space:normal;overflow-wrap:anywhere}.material-group,.material-row{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;background:#f7fafb}.material-group>summary,.material-row>summary{cursor:pointer;font-weight:650;overflow-wrap:anywhere}.material-group .model-group{margin-left:10px;background:white}.material-row{margin-left:10px;background:white}.material-row p{margin:6px 0;font-size:.95em;overflow-wrap:anywhere}#generalPanel .filebutton{max-width:100%;margin-top:5px}@media(max-width:600px){.material-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#generalPanel .filebutton{width:100%}}
+
+@media(max-width:600px){nav button:first-child{grid-column:auto}}
